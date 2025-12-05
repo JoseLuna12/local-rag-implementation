@@ -30,8 +30,8 @@
     "src/**/*.d.ts",
     "src/**/*.tsx",
     "src/**/*.vue",
-    "server/**/*.ts",
-    "server.ts"
+    "server.ts",
+    "server/**/*.ts"
   ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

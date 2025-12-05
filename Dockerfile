@@ -12,7 +12,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 
 # Copy application code
-COPY rag_engine.py app.py ./
+COPY rag_engine.py rag_prompts.py app.py ./
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1

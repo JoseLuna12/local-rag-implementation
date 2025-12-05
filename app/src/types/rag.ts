@@ -49,3 +49,9 @@ export interface SearchHistoryEntry {
 }
 
 export type SearchStatus = 'idle' | 'loading' | 'success' | 'error'
+
+export interface ModelConfig {
+  primaryModel: string
+  optimizerModel: string
+  ollamaHost: string
+}

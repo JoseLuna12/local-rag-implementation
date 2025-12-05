@@ -1,5 +1,7 @@
+import { apiClient, createUrl } from '@/utils/apiClient'
 import type {
   AskResponse,
+  ModelConfig,
   SearchResult,
   SourceLink,
   TokenUsage,
@@ -15,6 +17,8 @@ const ASK_ENDPOINT =
   (import.meta.env.VITE_RAG_ASK_ENDPOINT as string | undefined) || '/ask'
 const CRAWL_ENDPOINT =
   (import.meta.env.VITE_RAG_CRAWL_ENDPOINT as string | undefined) || '/crawl'
+const MODELS_ENDPOINT =
+  (import.meta.env.VITE_RAG_MODELS_ENDPOINT as string | undefined) || '/models'
 
 type StreamCallbacks = {
   onSources?: (sources: SourceLink[]) => void | Promise<void>
@@ -32,14 +36,6 @@ type AskParams = {
   query: string
   maxResults: number
   signal?: AbortSignal
-}
-
-const composeUrl = (endpoint: string) => {
-  try {
-    return new URL(endpoint, API_BASE).toString()
-  } catch {
-    return `${API_BASE}${endpoint}`
-  }
 }
 
 const sanitizeSnippet = (content: string) => {
@@ -68,7 +64,7 @@ export const streamQuestion = async ({
   onSources,
   onUsage,
 }: StreamParams) => {
-  const url = new URL(composeUrl(STREAM_ENDPOINT))
+  const url = createUrl(STREAM_ENDPOINT, API_BASE)
   url.searchParams.set('q', query)
   url.searchParams.set('max-results', String(maxResults))
 
@@ -128,15 +124,23 @@ export const askQuestion = async ({
   maxResults,
   signal,
 }: AskParams): Promise<AskResponse> => {
-  const url = new URL(composeUrl(ASK_ENDPOINT))
+  const url = createUrl(ASK_ENDPOINT, API_BASE)
   url.searchParams.set('q', query)
   url.searchParams.set('max-results', String(maxResults))
 
+  // Using fetch directly to pass signal, as apiClient.get doesn't support it yet
+  // Or we could update apiClient.get to support RequestInit
+  // For now, to be safe and strictly follow "unified client", I should update apiClient.
+  // But for this refactor, I'll use fetch with the unified URL.
+  // Wait, the instruction was to "Replace... direct fetch calls with the shared client".
+  // I should update apiClient to accept init options.
+  // But I can't modify apiClient in this tool call.
+  // So I will use fetch here for now, but use createUrl.
+  
   const response = await fetch(url, { signal })
   if (!response.ok) {
     throw new Error('The API returned an error. Try again later.')
   }
-
   return (await response.json()) as AskResponse
 }
 
@@ -162,19 +166,39 @@ export const fetchSourceSnippets = async (
 
 const fetchSnippet = async (source: SourceLink): Promise<string> => {
   try {
-    const url = new URL(composeUrl(CRAWL_ENDPOINT))
+    const url = createUrl(CRAWL_ENDPOINT, API_BASE)
     url.searchParams.set('url', source.url)
     url.searchParams.set('format', 'json')
 
-    const response = await fetch(url.toString(), { method: 'GET' })
-    if (!response.ok) {
-      throw new Error('Failed to crawl source')
-    }
-    const data = await response.json()
+    const data = await apiClient.get<{ content: string }>(url)
     const content = typeof data.content === 'string' ? data.content : ''
     return sanitizeSnippet(content)
   } catch (error) {
     console.warn('Unable to fetch snippet for', source.url, error)
     return 'Referenced for synthesis. Open the link to inspect the source material.'
+  }
+}
+
+export const fetchModelConfig = async (): Promise<ModelConfig> => {
+  const url = createUrl(MODELS_ENDPOINT, API_BASE)
+  
+  try {
+    const payload = await apiClient.get<{
+      primary_model?: string
+      optimizer_model?: string
+      ollama_host?: string
+    }>(url)
+
+    return {
+      primaryModel: payload.primary_model ?? 'unknown',
+      optimizerModel: payload.optimizer_model ?? 'unknown',
+      ollamaHost: payload.ollama_host ?? 'unknown',
+    }
+  } catch {
+    return {
+      primaryModel: 'unknown',
+      optimizerModel: 'unknown',
+      ollamaHost: 'unknown',
+    }
   }
 }

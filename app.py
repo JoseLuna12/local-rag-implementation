@@ -3,7 +3,14 @@ from fastapi import FastAPI, Query, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from rag_engine import ask_rag, ask_rag_stream, crawl
+from rag_engine import (
+    ask_rag,
+    ask_rag_stream,
+    crawl,
+    OLLAMA_MODEL,
+    OLLAMA_OPTIMIZER_MODEL,
+    OLLAMA_HOST,
+)
 
 app = FastAPI(title="Homelab AI RAG API")
 
@@ -83,3 +90,14 @@ async def crawl_url(
 async def health():
     return {"status": "ok"}
 
+
+@app.get("/models")
+async def get_models():
+    """
+    Expose which Ollama models are configured for the orchestrator.
+    """
+    return {
+        "primary_model": OLLAMA_MODEL,
+        "optimizer_model": OLLAMA_OPTIMIZER_MODEL,
+        "ollama_host": OLLAMA_HOST,
+    }

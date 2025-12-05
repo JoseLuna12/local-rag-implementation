@@ -54,3 +54,4 @@ docker run --rm -p 4173:4173 rag-ui
 - `ResultList.vue` — Ordered evidence column that highlights whichever source is selected from the answer card, keeping research context visible.
 - `HistoryPanel.vue` — SQLite-backed history feed that refreshes, reruns, and deletes saved investigations in reverse chronological order.
 - `AppSettings.vue` — Minimal preferences drawer that lets investigators toggle streaming behavior and cap the number of fetched sources.
+- `ModelStatus.vue` — Glass panel under the hero that pings `/models` and surfaces which Ollama host, primary model, and optimizer model are currently wired in so operators can confirm the stack at a glance.

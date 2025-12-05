@@ -9,6 +9,7 @@ This project provides a REST API to:
 2.  **Crawl and extract content** from search results using Crawl4AI.
 3.  **Answer questions** by feeding the search context to a local LLM via Ollama.
 4.  **Crawl specific URLs** and return the content in Markdown or JSON format.
+5.  **Rewrite user queries** with Ollama before searching so SearXNG receives a concise, keyword-focused version that surfaces better sources.
 
 It is designed to run entirely locally (or in a self-hosted environment) using Docker Compose.
 
@@ -16,8 +17,8 @@ It is designed to run entirely locally (or in a self-hosted environment) using D
 
 *   **Docker** & **Docker Compose** installed.
 *   **Ollama** running on your host machine (or accessible via network).
-    *   Ensure you have the model pulled (default: `gemma3:4b`).
-    *   Example: `ollama pull gemma3:4b`
+    *   Ensure you have the model pulled (default: `ministral-3:8b`).
+    *   Example: `ollama pull ministral-3:8b`
 
 ## Installation & Setup
 
@@ -31,9 +32,10 @@ It is designed to run entirely locally (or in a self-hosted environment) using D
     You can modify `docker-compose.yml` or create a `.env` file to change defaults.
     *   `API_PORT`: Port for the RAG API (default: `8000`).
     *   `OLLAMA_HOST`: URL of your Ollama instance (default: `http://host.docker.internal:11434`).
-    *   `OLLAMA_MODEL`: The LLM model to use (default: `gemma3:4b`).
+    *   `OLLAMA_MODEL`: The LLM model to use for answer generation (default: `ministral-3:8b`).
+    *   `OLLAMA_OPTIMIZER_MODEL`: Optional model dedicated to rewriting queries before search (default: `gemma3:1b`).
 
-3.  **Start the services:**
+3.  **Start the Backend services:**
     ```bash
     docker compose up -d --build
     ```
@@ -43,9 +45,80 @@ It is designed to run entirely locally (or in a self-hosted environment) using D
     *   `rag-api` (Main Application)
     *   `redis` (Cache for SearXNG)
 
+## Frontend Application
+
+An interactive chat interface built with Vue.js, located in the `app/` directory, allows users to easily interact with the RAG API.
+
+### Features
+- Real-time streaming of answers from the RAG API.
+- Displays search sources and token usage.
+- **Intelligence Stamp**: A subtle display within the search bar showing the primary LLM model in use. Hover over it to see details about the query optimizer and Ollama host.
+- History of past queries and responses.
+
+### Configuration
+
+The frontend application connects to the RAG API using the `VITE_RAG_API_BASE_URL` environment variable. This can be set in an `.env` file within the `app/` directory (e.g., `app/.env`).
+
+**Example `app/.env`:**
+```
+VITE_RAG_API_BASE_URL=http://localhost:8000/api
+```
+*   `VITE_RAG_API_BASE_URL`: The base URL of the RAG API. If you are running the backend via `docker compose` and accessing the frontend directly (not proxied by the `server.ts` file), it might be `http://localhost:8000/api`. If you are serving the frontend via the `server.ts` (ElysiaJS) proxy, you can set it to `/api` for relative pathing.
+
+### Running the Frontend
+
+1.  **Install dependencies:**
+    Navigate to the `app/` directory and install the necessary packages.
+    ```bash
+    cd app
+    npm install # or bun install if using bun
+    cd ..
+    ```
+2.  **Start development server:**
+    This will serve the frontend application, typically on `http://localhost:5173`.
+    ```bash
+    cd app
+    npm run dev # or bun run dev
+    cd ..
+    ```
+3.  **Build for production:**
+    To create a production-ready build of the frontend. The output will be in `app/dist`.
+    ```bash
+    cd app
+    npm run build # or bun run build
+    cd ..
+    ```
+
+### Running the Full Stack (Frontend + Backend)
+
+If you are running the `rag-api` with `docker compose up -d` and want to serve the frontend as well, you can start the `server.ts` application which acts as a proxy:
+
+1.  **Ensure backend services are running** (`docker compose up -d`).
+2.  **Install dependencies for the proxy server:**
+    ```bash
+    cd app
+    npm install # or bun install
+    cd ..
+    ```
+3.  **Build the frontend assets:**
+    ```bash
+    cd app
+    npm run build # or bun run build
+    cd ..
+    ```
+4.  **Start the proxy server:**
+    ```bash
+    bun app/server.ts # or node app/server.js if transpiled
+    ```
+    The proxy server will serve the frontend (from `app/dist`) and proxy `/api/*` requests to your RAG API backend.
+
 ## API Documentation
 
 The API runs on port `8000` by default. You can access the interactive Swagger UI documentation at `http://localhost:8000/docs`.
+
+### Query Optimization
+
+Before the search phase, every `/ask` or `/ask_stream` call is sent to Ollama with a lightweight “search strategist” prompt. The rewrite uses the model defined in `OLLAMA_OPTIMIZER_MODEL` (default `gemma3:1b`) and outputs a short, search-engine-friendly string (dropping filler words, emphasizing named entities, etc.). If the rewrite fails, the system automatically falls back to the original question. This keeps the answer focused on the user’s wording while giving SearXNG signals that resemble an expert-crafted query.
 
 ### Common Data Models
 
@@ -257,6 +330,31 @@ Checks if the API service is running and responsive.
         ```json
         {
           "status": "ok"
+        }
+        ```
+
+#### 4. Inspect Configured Models
+Reveals which Ollama models and host are currently wired into the pipeline. This is useful for dashboards or frontends that want to reflect the active "primary" (answering) model versus the "optimizer" model used to rewrite search queries.
+
+*   **URL:** `/models`
+*   **Method:** `GET`
+
+*   **Successful Response (200 OK):**
+    *   **Media Type:** `application/json`
+    *   **Schema:**
+        ```json
+        {
+          "primary_model": "string",
+          "optimizer_model": "string",
+          "ollama_host": "string"
+        }
+        ```
+    *   **Example:**
+        ```json
+        {
+          "primary_model": "ministral-3:8b",
+          "optimizer_model": "gemma3:1b",
+          "ollama_host": "http://host.docker.internal:11434"
         }
         ```
 

@@ -1,13 +1,22 @@
 import os
+import re
+import time
+
 import ollama
 import requests
-import time
+
+from rag_prompts import (
+    QUERY_OPTIMIZER_SYSTEM,
+    build_query_optimizer_prompt,
+    format_answer_prompt,
+)
 
 # Configuration with env var overrides
 SEARXNG_URL = os.getenv("SEARXNG_URL", "http://localhost:8080/search")
 CRAWL4AI_URL = os.getenv("CRAWL4AI_URL", "http://localhost:11235/crawl")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma3:4b")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "ministral-3:8b")
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+OLLAMA_OPTIMIZER_MODEL = os.getenv("OLLAMA_OPTIMIZER_MODEL", "gemma3:1b")
 
 
 def search(query: str, limit: int = 5) -> list[dict]:
@@ -70,7 +79,7 @@ def search_and_crawl(query: str, limit: int = 5) -> list[dict]:
                 {
                     "url": url,
                     "title": result.get("title"),
-                    "content": content[:5000],  # truncate for LLM context
+                    "content": content[:1500],  # truncate for LLM context (reduced to 1.5k to save tokens)
                 }
             )
     return extracted
@@ -81,15 +90,44 @@ def build_prompt(question: str, context: list[dict]) -> str:
     context_text = "\n\n---\n\n".join(
         f"Source: {c['url']}\n{c['content']}" for c in context
     )
-    
-    return f"""Based on the following web search results, answer the question.
+    return format_answer_prompt(question, context_text)
 
-SEARCH RESULTS:
-{context_text}
 
-QUESTION: {question}
+def _clean_optimized_query(candidate: str, fallback: str) -> str:
+    cleaned = candidate.strip()
+    if not cleaned:
+        return fallback
+    cleaned = cleaned.splitlines()[0].strip().strip(' "“”')
+    prefixes = ("optimized query:", "search query:", "query:", "refined query:")
+    lowered = cleaned.lower()
+    for prefix in prefixes:
+        if lowered.startswith(prefix):
+            cleaned = cleaned[len(prefix) :].strip()
+            break
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned or fallback
 
-ANSWER:"""
+
+def optimize_search_query(question: str) -> str:
+    """Use the LLM to rewrite the free-form question into a search-ready query."""
+    prompt = build_query_optimizer_prompt(question)
+    try:
+        client = ollama.Client(host=OLLAMA_HOST)
+        response = client.chat(
+            model=OLLAMA_OPTIMIZER_MODEL,
+            messages=[
+                {"role": "system", "content": QUERY_OPTIMIZER_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            stream=False,
+        )
+        candidate = response.get("message", {}).get("content", "")
+        optimized = _clean_optimized_query(candidate, question)
+        print(f"Optimized search query: '{question}' -> '{optimized}'")
+        return optimized
+    except Exception as exc:
+        print(f"Query optimization failed, falling back to original query: {exc}")
+        return question
 
 
 def ask_rag_stream(question: str, limit: int = 5):
@@ -97,7 +135,8 @@ def ask_rag_stream(question: str, limit: int = 5):
     start_time = time.time()
 
     print(f"Starting streaming question pipeline for: {question} (limit={limit})")
-    context = search_and_crawl(question, limit=limit)
+    optimized_query = optimize_search_query(question)
+    context = search_and_crawl(optimized_query, limit=limit)
 
     sources = [{"url": c['url'], "title": c['title']} for c in context if 'url' in c and 'title' in c]
     

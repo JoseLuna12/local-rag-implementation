@@ -13,6 +13,7 @@
       <p v-if="!hasSearched" class="hero__copy">
         Search the web privately. All processing happens on your machine.
       </p>
+
     </header>
 
     <section
