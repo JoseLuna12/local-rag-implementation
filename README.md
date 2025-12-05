@@ -126,7 +126,80 @@ Performs a web search, crawls the top results, and generates an answer using the
         }
         ```
 
-#### 2. Crawl a URL
+#### 2. Ask a Question (Streaming)
+Performs a web search, crawls the top results, and streams the answer generation.
+
+*   **URL:** `/ask_stream`
+*   **Method:** `GET`
+
+*   **Request Query Parameters:**
+    *   `q` (string, **required**): The question you want to ask.
+    *   `max-results` (integer, optional): The maximum number of search results. Defaults to `5`.
+
+*   **Successful Response (200 OK):**
+    Returns a stream of newline-delimited JSON (NDJSON) objects.
+    *   **Media Type:** `application/x-ndjson`
+    *   **Integration Guide (Frontend):**
+        The response is a stream of JSON objects, separated by newlines. You must read the stream chunk by chunk, split by newline characters (`\n`), and parse each non-empty line as JSON.
+
+    *   **Event Types:**
+        1.  **`sources`**: Emitted once at the beginning. Contains the list of citations.
+            ```json
+            {"type": "sources", "data": [{"url": "...", "title": "..."}]}
+            ```
+        2.  **`chunk`**: Emitted repeatedly. Contains a fragment of the generated answer. Concatenate these to form the full response.
+            ```json
+            {"type": "chunk", "data": "The "}
+            {"type": "chunk", "data": "capital "}
+            ...
+            ```
+        3.  **`usage`**: Emitted once at the end. Contains generation statistics.
+            ```json
+            {"type": "usage", "data": {"prompt_eval_count": 150, "eval_count": 10, "generation_time": 5.2}}
+            ```
+
+    *   **Example JavaScript Implementation:**
+        ```javascript
+        async function askQuestionStream(question) {
+            const response = await fetch(`/ask_stream?q=${encodeURIComponent(question)}`);
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                
+                // Process all complete lines
+                buffer = lines.pop(); // Keep the incomplete line in the buffer
+
+                for (const line of lines) {
+                    if (!line.trim()) continue;
+                    try {
+                        const event = JSON.parse(line);
+                        handleEvent(event);
+                    } catch (e) {
+                        console.error('Error parsing JSON:', e);
+                    }
+                }
+            }
+        }
+
+        function handleEvent(event) {
+            if (event.type === 'sources') {
+                console.log('Sources:', event.data);
+            } else if (event.type === 'chunk') {
+                document.getElementById('answer').innerText += event.data;
+            } else if (event.type === 'usage') {
+                console.log('Stats:', event.data);
+            }
+        }
+        ```
+
+#### 3. Crawl a URL
 Extracts the main content from a specific URL.
 
 *   **URL:** `/crawl`

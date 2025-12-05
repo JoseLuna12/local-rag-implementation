@@ -1,0 +1,51 @@
+export interface SourceLink {
+  url: string
+  title: string
+}
+
+export interface TokenUsage {
+  prompt_eval_count?: number
+  eval_count?: number
+  generation_time?: number
+}
+
+export interface AskResponse {
+  answer: string
+  sources: SourceLink[]
+  generation_time: number
+  token_usage: TokenUsage
+}
+
+export interface UsageEvent {
+  type: 'usage'
+  data: TokenUsage
+}
+
+export interface SourcesEvent {
+  type: 'sources'
+  data: SourceLink[]
+}
+
+export interface ChunkEvent {
+  type: 'chunk'
+  data: string
+}
+
+export type StreamEvent = SourcesEvent | ChunkEvent | UsageEvent
+
+export interface SearchResult {
+  id: number
+  title: string
+  url: string
+  snippet: string
+}
+
+export interface SearchHistoryEntry {
+  id: number
+  query: string
+  answer: string
+  createdAt: string
+  results: SearchResult[]
+}
+
+export type SearchStatus = 'idle' | 'loading' | 'success' | 'error'

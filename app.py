@@ -1,8 +1,19 @@
+import json
 from fastapi import FastAPI, Query, HTTPException, Response
+from fastapi.responses import StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from main import ask_with_context, crawl
+from rag_engine import ask_rag, ask_rag_stream, crawl
 
 app = FastAPI(title="Homelab AI RAG API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Allow all origins for simplicity in homelab setup
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 class Source(BaseModel):
     url: str
@@ -30,8 +41,23 @@ async def ask(
     """
     Ask a question using RAG (Search + Crawl + LLM).
     """
-    result = ask_with_context(q, limit=max_results)
+    result = ask_rag(q, limit=max_results)
     return AskResponse(**result)
+
+@app.get("/ask_stream")
+async def ask_stream(
+    q: str = Query(..., description="The user query"),
+    max_results: int = Query(5, alias="max-results", description="How many results to use")
+):
+    """
+    Ask a question using RAG (Search + Crawl + LLM) and stream the response.
+    Returns newline-delimited JSON (NDJSON).
+    """
+    def generate():
+        for event in ask_rag_stream(q, limit=max_results):
+            yield json.dumps(event) + "\n"
+
+    return StreamingResponse(generate(), media_type="application/x-ndjson")
 
 @app.get("/crawl")
 async def crawl_url(
