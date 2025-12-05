@@ -31,7 +31,21 @@ export interface ChunkEvent {
   data: string
 }
 
-export type StreamEvent = SourcesEvent | ChunkEvent | UsageEvent
+export type PipelinePhase = 'searching' | 'reading' | 'generating'
+
+export interface StatusPayload {
+  phase: PipelinePhase
+  detail?: string
+  progress?: number
+  total?: number
+}
+
+export interface StatusEvent {
+  type: 'status'
+  data: StatusPayload
+}
+
+export type StreamEvent = SourcesEvent | ChunkEvent | UsageEvent | StatusEvent
 
 export interface SearchResult {
   id: number

@@ -4,6 +4,7 @@ import type {
   ModelConfig,
   SearchResult,
   SourceLink,
+  StatusPayload,
   TokenUsage,
 } from '@/types/rag'
 
@@ -24,6 +25,7 @@ type StreamCallbacks = {
   onSources?: (sources: SourceLink[]) => void | Promise<void>
   onChunk?: (chunk: string) => void
   onUsage?: (usage: TokenUsage) => void
+  onStatus?: (status: StatusPayload) => void
 }
 
 type StreamParams = {
@@ -63,6 +65,7 @@ export const streamQuestion = async ({
   onChunk,
   onSources,
   onUsage,
+  onStatus,
 }: StreamParams) => {
   const url = createUrl(STREAM_ENDPOINT, API_BASE)
   url.searchParams.set('q', query)
@@ -89,19 +92,16 @@ export const streamQuestion = async ({
     buffer = lines.pop() || ''
 
     for (const line of lines) {
-      processEvent(line, { onChunk, onSources, onUsage })
+      processEvent(line, { onChunk, onSources, onUsage, onStatus })
     }
   }
 
   if (buffer.trim()) {
-    processEvent(buffer, { onChunk, onSources, onUsage })
+    processEvent(buffer, { onChunk, onSources, onUsage, onStatus })
   }
 }
 
-const processEvent = (
-  raw: string,
-  callbacks: StreamCallbacks,
-) => {
+const processEvent = (raw: string, callbacks: StreamCallbacks) => {
   const payload = raw.trim()
   if (!payload) return
 
@@ -113,6 +113,8 @@ const processEvent = (
       callbacks.onChunk(event.data)
     } else if (event.type === 'usage' && callbacks.onUsage) {
       callbacks.onUsage(event.data)
+    } else if (event.type === 'status' && callbacks.onStatus) {
+      callbacks.onStatus(event.data)
     }
   } catch {
     console.warn('Failed to parse stream event', payload)

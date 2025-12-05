@@ -50,39 +50,22 @@ def crawl(url: str) -> str:
         data = response.json()
         result = data.get("results", [{}])[0]
         content = result.get("markdown", "")
-        
+
         text_content = ""
         if isinstance(content, dict):
-            text_content = content.get("fit_markdown") or content.get("raw_markdown") or str(content)
+            text_content = (
+                content.get("fit_markdown")
+                or content.get("raw_markdown")
+                or str(content)
+            )
         else:
             text_content = str(content)
-            
+
         print(f"Successfully crawled {len(text_content)} characters from {url}.")
         return text_content
     except Exception as e:
         print(f"Crawl failed for {url}: {e}")
         return ""
-
-
-def search_and_crawl(query: str, limit: int = 5) -> list[dict]:
-    """Search for query, crawl top results."""
-    results = search(query, limit=limit)
-    extracted = []
-    for i, result in enumerate(results):
-        url = result.get("url")
-        if not url:
-            continue
-        print(f"Processing result {i+1}/{len(results)}: {url}")
-        content = crawl(url)
-        if content:
-            extracted.append(
-                {
-                    "url": url,
-                    "title": result.get("title"),
-                    "content": content[:1500],  # truncate for LLM context (reduced to 1.5k to save tokens)
-                }
-            )
-    return extracted
 
 
 def build_prompt(question: str, context: list[dict]) -> str:
@@ -106,6 +89,22 @@ def _clean_optimized_query(candidate: str, fallback: str) -> str:
             break
     cleaned = re.sub(r"\s+", " ", cleaned)
     return cleaned or fallback
+
+
+def _status_event(
+    phase: str,
+    detail: str | None = None,
+    progress: int | None = None,
+    total: int | None = None,
+) -> dict:
+    data: dict[str, object] = {"phase": phase}
+    if detail:
+        data["detail"] = detail
+    if progress is not None:
+        data["progress"] = progress
+    if total is not None:
+        data["total"] = total
+    return {"type": "status", "data": data}
 
 
 def optimize_search_query(question: str) -> str:
@@ -135,29 +134,79 @@ def ask_rag_stream(question: str, limit: int = 5):
     start_time = time.time()
 
     print(f"Starting streaming question pipeline for: {question} (limit={limit})")
+    yield _status_event("searching", "Optimizing question for search engines")
     optimized_query = optimize_search_query(question)
-    context = search_and_crawl(optimized_query, limit=limit)
+    yield _status_event("searching", "Scanning federated indexes")
+    results = search(optimized_query, limit=limit)
 
-    sources = [{"url": c['url'], "title": c['title']} for c in context if 'url' in c and 'title' in c]
-    
+    total_candidates = len(results)
+    context: list[dict] = []
+
+    if total_candidates == 0:
+        yield _status_event("reading", "No public sources discovered")
+    else:
+        yield _status_event(
+            "reading",
+            "Collecting evidence",
+            progress=0,
+            total=total_candidates,
+        )
+
+    for idx, result in enumerate(results):
+        url = result.get("url")
+        if not url:
+            continue
+        print(f"Processing result {idx + 1}/{total_candidates}: {url}")
+        content = crawl(url)
+        if content:
+            context.append(
+                {
+                    "url": url,
+                    "title": result.get("title"),
+                    "content": content[:1500],  # truncate for LLM context
+                }
+            )
+        if total_candidates > 0:
+            yield _status_event(
+                "reading",
+                f"Collecting evidence ({min(idx + 1, total_candidates)}/{total_candidates})",
+                progress=min(idx + 1, total_candidates),
+                total=total_candidates,
+            )
+
+    sources = [
+        {"url": c["url"], "title": c["title"]}
+        for c in context
+        if "url" in c and "title" in c
+    ]
+
     # Yield sources found
     yield {"type": "sources", "data": sources}
 
     if not context:
         print("No context found from search/crawl.")
-        yield {"type": "chunk", "data": "I couldn't find any information to answer your question."}
+        yield _status_event(
+            "generating", "No evidence collected; responding with guidance"
+        )
+        yield {
+            "type": "chunk",
+            "data": "I couldn't find any information to answer your question.",
+        }
         yield {"type": "usage", "data": {"generation_time": time.time() - start_time}}
         return
 
     prompt = build_prompt(question, context)
+    yield _status_event("generating", "Synthesizing response with collected context")
 
-    print(f"Querying Ollama model '{OLLAMA_MODEL}' at host '{OLLAMA_HOST}' (Streaming)...")
+    print(
+        f"Querying Ollama model '{OLLAMA_MODEL}' at host '{OLLAMA_HOST}' (Streaming)..."
+    )
     try:
         client = ollama.Client(host=OLLAMA_HOST)
         stream = client.chat(
             model=OLLAMA_MODEL,
             messages=[{"role": "user", "content": prompt}],
-            stream=True
+            stream=True,
         )
 
         for chunk in stream:
@@ -168,8 +217,8 @@ def ask_rag_stream(question: str, limit: int = 5):
                     "data": {
                         "prompt_eval_count": chunk.get("prompt_eval_count", 0),
                         "eval_count": chunk.get("eval_count", 0),
-                        "generation_time": end_time - start_time
-                    }
+                        "generation_time": end_time - start_time,
+                    },
                 }
             else:
                 content = chunk.get("message", {}).get("content", "")
@@ -185,25 +234,28 @@ def ask_rag(question: str, limit: int = 5) -> dict:
     """Search, crawl, then ask Ollama with context (blocking)."""
     # Re-implement using the streaming function to avoid code duplication
     stream = ask_rag_stream(question, limit=limit)
-    
+
     full_answer = ""
     sources = []
-    usage_data = {}
-    
+    usage_data: dict = {}
+
     for item in stream:
         if item["type"] == "sources":
             sources = item["data"]
         elif item["type"] == "chunk":
             full_answer += item["data"]
+        elif item["type"] == "status":
+            continue
         elif item["type"] == "usage":
-            usage_data = item["data"]
-            
+            if isinstance(item["data"], dict):
+                usage_data = item["data"]
+
     return {
         "answer": full_answer,
         "sources": sources,
         "generation_time": usage_data.get("generation_time", 0),
         "token_usage": {
             "prompt_eval_count": usage_data.get("prompt_eval_count", 0),
-            "eval_count": usage_data.get("eval_count", 0)
-        }
+            "eval_count": usage_data.get("eval_count", 0),
+        },
     }

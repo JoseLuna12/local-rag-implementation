@@ -11,6 +11,7 @@ import type {
   SearchResult,
   SearchStatus,
   SourceLink,
+  StatusPayload,
   TokenUsage,
 } from '@/types/rag'
 
@@ -26,6 +27,7 @@ type SearchState = {
   activeResultId: number | null
   initialized: boolean
   controller: AbortController | null
+  pipelineStatus: StatusPayload | null
 }
 
 export const useSearchStore = defineStore('search', {
@@ -41,6 +43,7 @@ export const useSearchStore = defineStore('search', {
     activeResultId: null,
     initialized: false,
     controller: null,
+    pipelineStatus: null,
   }),
   getters: {
     hasResults: (state) => state.status === 'success' && !!state.answer,
@@ -103,6 +106,7 @@ export const useSearchStore = defineStore('search', {
       this.status = 'loading'
       this.lastQuery = query
       this.activeResultId = null
+      this.pipelineStatus = null
 
       if (this.controller) {
         this.controller.abort()
@@ -144,6 +148,7 @@ export const useSearchStore = defineStore('search', {
         this.status = 'error'
       } finally {
         this.controller = null
+        this.pipelineStatus = null
       }
     },
     async runStreamFlow(query: string, maxResults: number, signal: AbortSignal) {
@@ -160,6 +165,9 @@ export const useSearchStore = defineStore('search', {
         },
         onUsage: (usage) => {
           this.usage = usage
+        },
+        onStatus: (status) => {
+          this.pipelineStatus = status
         },
       })
     },

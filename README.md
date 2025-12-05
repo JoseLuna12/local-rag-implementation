@@ -226,7 +226,11 @@ Performs a web search, crawls the top results, and streams the answer generation
             {"type": "chunk", "data": "capital "}
             ...
             ```
-        3.  **`usage`**: Emitted once at the end. Contains generation statistics.
+        3.  **`status`**: Emitted as the pipeline transitions between phases (`searching`, `reading`, `generating`). Useful for UI indicators.
+            ```json
+            {"type": "status", "data": {"phase": "reading", "detail": "Collecting evidence (2/4)", "progress": 2, "total": 4}}
+            ```
+        4.  **`usage`**: Emitted once at the end. Contains generation statistics.
             ```json
             {"type": "usage", "data": {"prompt_eval_count": 150, "eval_count": 10, "generation_time": 5.2}}
             ```
