@@ -3,6 +3,7 @@
     <AppSettings />
     <header class="hero" :class="{ 'hero--docked': hasSearched }">
       <SearchBar
+        ref="searchBarRef"
         v-model="query"
         :busy="search.isLoading"
         :docked="hasSearched"
@@ -27,6 +28,7 @@
           :answer="search.answer"
           :sources="search.sources"
           :usage="search.usage"
+          :pipeline-status="search.pipelineStatus"
           :error-message="search.error"
           @focus-source="focusSource"
         />
@@ -66,6 +68,8 @@ import { useSearchStore } from '@/stores/searchStore'
 import { useConfigStore } from '@/stores/configStore'
 import type { SearchHistoryEntry } from '@/types/rag'
 
+const searchBarRef = ref<InstanceType<typeof SearchBar> | null>(null)
+
 const search = useSearchStore()
 const config = useConfigStore()
 
@@ -87,6 +91,7 @@ const suggestions = computed(() => {
 const runSearch = () => {
   if (!query.value.trim()) return
   search.runSearch(query.value.trim())
+  searchBarRef.value?.blurInput()
 }
 
 const focusSource = (id: number) => {

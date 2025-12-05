@@ -118,10 +118,18 @@ const setFocus = (state: boolean) => {
   focused.value = state
 }
 
+const blurInput = () => {
+  inputRef.value?.blur()
+}
+
 onMounted(() => {
   if (inputRef.value) {
     inputRef.value.focus()
   }
+})
+
+defineExpose({
+  blurInput
 })
 </script>
 
