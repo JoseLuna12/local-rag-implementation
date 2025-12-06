@@ -121,6 +121,7 @@ const statusTextClass = computed(() => {
   switch (phase) {
     case 'searching': return 'text-cyan-400'
     case 'reading': return 'text-amber-400'
+    case 'summarizing': return 'text-purple-400'
     case 'generating': return 'text-emerald-400'
     default: return 'text-slate-400'
   }
@@ -135,6 +136,7 @@ const glowColorClass = computed(() => {
   switch (phase) {
     case 'searching': return 'glow-cyan'
     case 'reading': return 'glow-amber'
+    case 'summarizing': return 'glow-purple'
     case 'generating': return 'glow-emerald'
     default: return 'glow-slate'
   }
@@ -149,6 +151,7 @@ const humanizedStatus = computed(() => {
   switch (phase) {
     case 'searching': return 'Searching Web...'
     case 'reading': return 'Reading Sources...'
+    case 'summarizing': return 'Summarizing Content...'
     case 'generating': return 'Generating Answer...'
     default: return 'Initializing...'
   }
@@ -242,6 +245,7 @@ const tokenCount = computed(() => {
 .glow-emerald { background-color: #34d399; }
 .glow-cyan { background-color: #22d3ee; }
 .glow-amber { background-color: #fbbf24; }
+.glow-purple { background-color: #a78bfa; }
 .glow-red { background-color: #f87171; }
 .glow-slate { background-color: #94a3b8; }
 
@@ -284,6 +288,7 @@ const tokenCount = computed(() => {
 .text-emerald-400 { color: #34d399; }
 .text-cyan-400 { color: #22d3ee; }
 .text-amber-400 { color: #fbbf24; }
+.text-purple-400 { color: #a78bfa; }
 .text-red-400 { color: #f87171; }
 .text-slate-400 { color: #94a3b8; }
 

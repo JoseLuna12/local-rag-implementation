@@ -52,3 +52,25 @@ def build_query_optimizer_prompt(question: str) -> str:
         "meta search engines. Keep it under 12 words, emphasize nouns, verbs, and unique "
         "entities, and drop filler words. Respond with only the improved query."
     )
+
+
+CONTENT_SUMMARIZER_SYSTEM = (
+    "You are a precise Content Extractor. Your job is to read a webpage and extract "
+    "ONLY the facts that are relevant to the user's Search Query. "
+    "Ignore ads, navigation, and irrelevant fluff. "
+    "If the content has NOTHING to do with the query, return the single word 'IRRELEVANT'."
+)
+
+
+def build_content_summarizer_prompt(query: str, content: str) -> str:
+    """Prompt that guides the LLM to summarize page content relative to a query."""
+    return (
+        f"SEARCH QUERY: {query}\n\n"
+        f"WEBPAGE CONTENT:\n{content[:15000]}\n\n"  # Limit input tokens for safety
+        "INSTRUCTIONS:\n"
+        "1. Extract bullet points of facts from the content that directly answer the query.\n"
+        "2. If the content contradicts the query, note it.\n"
+        "3. Maintain original numbers, dates, and names.\n"
+        "4. Be extremely concise. Maximum 150 words.\n"
+        "5. If the content is completely unrelated to the query, output ONLY: IRRELEVANT"
+    )

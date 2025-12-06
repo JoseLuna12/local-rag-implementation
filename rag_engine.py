@@ -7,7 +7,9 @@ import requests
 
 from rag_prompts import (
     QUERY_OPTIMIZER_SYSTEM,
+    CONTENT_SUMMARIZER_SYSTEM,
     build_query_optimizer_prompt,
+    build_content_summarizer_prompt,
     format_answer_prompt,
 )
 
@@ -67,14 +69,12 @@ def crawl(url: str) -> str:
         print(f"Crawl failed for {url}: {e}")
         return ""
 
-
 def build_prompt(question: str, context: list[dict]) -> str:
     """Construct the RAG prompt from the question and crawled context."""
     context_text = "\n\n---\n\n".join(
         f"Source: {c['url']}\n{c['content']}" for c in context
     )
     return format_answer_prompt(question, context_text)
-
 
 def _clean_optimized_query(candidate: str, fallback: str) -> str:
     cleaned = candidate.strip()
@@ -85,11 +85,10 @@ def _clean_optimized_query(candidate: str, fallback: str) -> str:
     lowered = cleaned.lower()
     for prefix in prefixes:
         if lowered.startswith(prefix):
-            cleaned = cleaned[len(prefix) :].strip()
+            cleaned = cleaned[len(prefix):].strip()
             break
     cleaned = re.sub(r"\s+", " ", cleaned)
     return cleaned or fallback
-
 
 def _status_event(
     phase: str,
@@ -105,7 +104,6 @@ def _status_event(
     if total is not None:
         data["total"] = total
     return {"type": "status", "data": data}
-
 
 def optimize_search_query(question: str) -> str:
     """Use the LLM to rewrite the free-form question into a search-ready query."""
@@ -128,12 +126,32 @@ def optimize_search_query(question: str) -> str:
         print(f"Query optimization failed, falling back to original query: {exc}")
         return question
 
+def summarize_content(query: str, content: str) -> str | None:
+    """Use the optimizer model to extract relevant facts from a webpage."""
+    prompt = build_content_summarizer_prompt(query, content)
+    try:
+        client = ollama.Client(host=OLLAMA_HOST)
+        response = client.chat(
+            model=OLLAMA_OPTIMIZER_MODEL,
+            messages=[
+                {"role": "system", "content": CONTENT_SUMMARIZER_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            stream=False,
+        )
+        summary = response.get("message", {}).get("content", "").strip()
+        if summary == "IRRELEVANT":
+            return None
+        return summary
+    except Exception as e:
+        print(f"Summarization failed: {e}")
+        return content[:1500]  # Fallback to truncation
 
-def ask_rag_stream(question: str, limit: int = 5):
+def ask_rag_stream(question: str, limit: int = 5, summarize: bool = False):
     """Search, crawl, then ask Ollama with context, yielding results as they come."""
     start_time = time.time()
 
-    print(f"Starting streaming question pipeline for: {question} (limit={limit})")
+    print(f"Starting streaming question pipeline for: {question} (limit={limit}, summarize={summarize})")
     yield _status_event("searching", "Optimizing question for search engines")
     optimized_query = optimize_search_query(question)
     yield _status_event("searching", "Scanning federated indexes")
@@ -158,24 +176,45 @@ def ask_rag_stream(question: str, limit: int = 5):
             continue
         print(f"Processing result {idx + 1}/{total_candidates}: {url}")
         content = crawl(url)
+        
+        final_content = ""
         if content:
+            if summarize:
+                # Yield a quick status update for summarization
+                yield _status_event(
+                    "summarizing",
+                    f"Summarizing source ({idx + 1}/{total_candidates})",
+                    progress=idx + 1,
+                    total=total_candidates,
+                )
+                summary = summarize_content(question, content)
+                if summary:
+                    final_content = summary
+                    print(f"Summarized {url}: {len(summary)} chars")
+                else:
+                    print(f"Source {url} deemed irrelevant.")
+            else:
+                final_content = content[:1500]
+
+        if final_content:
             context.append(
                 {
                     "url": url,
                     "title": result.get("title"),
-                    "content": content[:1500],  # truncate for LLM context
+                    "content": final_content,
                 }
             )
+            
         if total_candidates > 0:
             yield _status_event(
                 "reading",
-                f"Collecting evidence ({min(idx + 1, total_candidates)}/{total_candidates})",
-                progress=min(idx + 1, total_candidates),
+                f"Collecting evidence ({idx + 1}/{total_candidates})",
+                progress=idx + 1,
                 total=total_candidates,
             )
 
     sources = [
-        {"url": c["url"], "title": c["title"]}
+        {"url": c["url"], "title": c["title"]} 
         for c in context
         if "url" in c and "title" in c
     ]
@@ -190,7 +229,7 @@ def ask_rag_stream(question: str, limit: int = 5):
         )
         yield {
             "type": "chunk",
-            "data": "I couldn't find any information to answer your question.",
+            "data": "I couldn't find any relevant information to answer your question.",
         }
         yield {"type": "usage", "data": {"generation_time": time.time() - start_time}}
         return
@@ -229,11 +268,10 @@ def ask_rag_stream(question: str, limit: int = 5):
         print(f"LLM generation failed: {e}")
         yield {"type": "chunk", "data": f"\n\nError generating response: {str(e)}"}
 
-
-def ask_rag(question: str, limit: int = 5) -> dict:
+def ask_rag(question: str, limit: int = 5, summarize: bool = False) -> dict:
     """Search, crawl, then ask Ollama with context (blocking)."""
     # Re-implement using the streaming function to avoid code duplication
-    stream = ask_rag_stream(question, limit=limit)
+    stream = ask_rag_stream(question, limit=limit, summarize=summarize)
 
     full_answer = ""
     sources = []

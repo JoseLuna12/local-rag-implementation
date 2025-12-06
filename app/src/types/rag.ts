@@ -31,7 +31,7 @@ export interface ChunkEvent {
   data: string
 }
 
-export type PipelinePhase = 'searching' | 'reading' | 'generating'
+export type PipelinePhase = 'searching' | 'reading' | 'summarizing' | 'generating'
 
 export interface StatusPayload {
   phase: PipelinePhase

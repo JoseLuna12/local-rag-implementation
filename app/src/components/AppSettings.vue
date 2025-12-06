@@ -34,6 +34,23 @@
 
         <div class="settings__field">
           <div class="settings__label">
+            <span class="settings__eyebrow">PROCESSING</span>
+            <strong>Summarize Content</strong>
+          </div>
+          <button
+            class="settings__switch"
+            :class="{ 'settings__switch--on': config.summarizeEnabled }"
+            type="button"
+            role="switch"
+            :aria-checked="config.summarizeEnabled"
+            @click="toggleSummarize"
+          >
+            <span class="settings__switch-thumb" />
+          </button>
+        </div>
+
+        <div class="settings__field">
+          <div class="settings__label">
             <span class="settings__eyebrow">INTEL RANGE</span>
             <strong>Evidence Depth</strong>
           </div>
@@ -102,6 +119,10 @@ onBeforeUnmount(() => {
 
 const toggleStreaming = () => {
   config.setStreamResponses(!config.streamResponses)
+}
+
+const toggleSummarize = () => {
+  config.setSummarizeEnabled(!config.summarizeEnabled)
 }
 
 const incrementResults = () => {

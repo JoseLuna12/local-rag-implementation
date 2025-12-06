@@ -4,6 +4,7 @@ type ConfigState = {
   streamResponses: boolean
   maxResults: number
   suggestionsEnabled: boolean
+  summarizeEnabled: boolean
   hydrated: boolean
 }
 
@@ -14,6 +15,7 @@ export const useConfigStore = defineStore('config', {
     streamResponses: true,
     maxResults: 5,
     suggestionsEnabled: true,
+    summarizeEnabled: false,
     hydrated: false,
   }),
   actions: {
@@ -33,6 +35,10 @@ export const useConfigStore = defineStore('config', {
             typeof parsed.suggestionsEnabled === 'boolean'
               ? parsed.suggestionsEnabled
               : this.suggestionsEnabled
+          this.summarizeEnabled =
+            typeof parsed.summarizeEnabled === 'boolean'
+              ? parsed.summarizeEnabled
+              : this.summarizeEnabled
         } catch {
           /* ignore corrupted config */
         }
@@ -52,12 +58,17 @@ export const useConfigStore = defineStore('config', {
       this.suggestionsEnabled = next
       this.persist()
     },
+    setSummarizeEnabled(next: boolean) {
+      this.summarizeEnabled = next
+      this.persist()
+    },
     persist() {
       if (typeof window === 'undefined') return
       const payload = {
         streamResponses: this.streamResponses,
         maxResults: this.maxResults,
         suggestionsEnabled: this.suggestionsEnabled,
+        summarizeEnabled: this.summarizeEnabled,
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
     },

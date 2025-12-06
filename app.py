@@ -43,25 +43,27 @@ class CrawlResponse(BaseModel):
 @app.get("/ask", response_model=AskResponse)
 async def ask(
     q: str = Query(..., description="The user query"),
-    max_results: int = Query(5, alias="max-results", description="How many results to use")
+    max_results: int = Query(5, alias="max-results", description="How many results to use"),
+    summarize: bool = Query(False, description="Use LLM to summarize content before context")
 ):
     """
     Ask a question using RAG (Search + Crawl + LLM).
     """
-    result = ask_rag(q, limit=max_results)
+    result = ask_rag(q, limit=max_results, summarize=summarize)
     return AskResponse(**result)
 
 @app.get("/ask_stream")
 async def ask_stream(
     q: str = Query(..., description="The user query"),
-    max_results: int = Query(5, alias="max-results", description="How many results to use")
+    max_results: int = Query(5, alias="max-results", description="How many results to use"),
+    summarize: bool = Query(False, description="Use LLM to summarize content before context")
 ):
     """
     Ask a question using RAG (Search + Crawl + LLM) and stream the response.
     Returns newline-delimited JSON (NDJSON).
     """
     def generate():
-        for event in ask_rag_stream(q, limit=max_results):
+        for event in ask_rag_stream(q, limit=max_results, summarize=summarize):
             yield json.dumps(event) + "\n"
 
     return StreamingResponse(generate(), media_type="application/x-ndjson")

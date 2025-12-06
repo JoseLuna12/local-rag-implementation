@@ -152,9 +152,11 @@ export const useSearchStore = defineStore('search', {
       }
     },
     async runStreamFlow(query: string, maxResults: number, signal: AbortSignal) {
+      const config = useConfigStore()
       await streamQuestion({
         query,
         maxResults,
+        summarize: config.summarizeEnabled,
         signal,
         onChunk: (chunk) => {
           this.answer += chunk
@@ -172,7 +174,13 @@ export const useSearchStore = defineStore('search', {
       })
     },
     async runBlockingFlow(query: string, maxResults: number, signal: AbortSignal) {
-      const response = await askQuestion({ query, maxResults, signal })
+      const config = useConfigStore()
+      const response = await askQuestion({ 
+        query, 
+        maxResults, 
+        summarize: config.summarizeEnabled, 
+        signal 
+      })
       this.answer = response.answer
       this.sources = response.sources
       this.usage = response.token_usage

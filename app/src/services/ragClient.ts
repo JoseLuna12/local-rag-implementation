@@ -31,18 +31,20 @@ type StreamCallbacks = {
 type StreamParams = {
   query: string
   maxResults: number
+  summarize?: boolean
   signal?: AbortSignal
 } & StreamCallbacks
 
 type AskParams = {
   query: string
   maxResults: number
+  summarize?: boolean
   signal?: AbortSignal
 }
 
 const sanitizeSnippet = (content: string) => {
   const stripped = content
-    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+    .replace(/[(.*?)](.*?)/g, '$1')
     .replace(/[`*_>#\-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -61,6 +63,7 @@ const sanitizeSnippet = (content: string) => {
 export const streamQuestion = async ({
   query,
   maxResults,
+  summarize = false,
   signal,
   onChunk,
   onSources,
@@ -70,6 +73,9 @@ export const streamQuestion = async ({
   const url = createUrl(STREAM_ENDPOINT, API_BASE)
   url.searchParams.set('q', query)
   url.searchParams.set('max-results', String(maxResults))
+  if (summarize) {
+    url.searchParams.set('summarize', 'true')
+  }
 
   const response = await fetch(url, { signal })
 
@@ -124,20 +130,15 @@ const processEvent = (raw: string, callbacks: StreamCallbacks) => {
 export const askQuestion = async ({
   query,
   maxResults,
+  summarize = false,
   signal,
 }: AskParams): Promise<AskResponse> => {
   const url = createUrl(ASK_ENDPOINT, API_BASE)
   url.searchParams.set('q', query)
   url.searchParams.set('max-results', String(maxResults))
-
-  // Using fetch directly to pass signal, as apiClient.get doesn't support it yet
-  // Or we could update apiClient.get to support RequestInit
-  // For now, to be safe and strictly follow "unified client", I should update apiClient.
-  // But for this refactor, I'll use fetch with the unified URL.
-  // Wait, the instruction was to "Replace... direct fetch calls with the shared client".
-  // I should update apiClient to accept init options.
-  // But I can't modify apiClient in this tool call.
-  // So I will use fetch here for now, but use createUrl.
+  if (summarize) {
+    url.searchParams.set('summarize', 'true')
+  }
   
   const response = await fetch(url, { signal })
   if (!response.ok) {
