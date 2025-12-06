@@ -9,7 +9,7 @@
       <div v-for="n in 4" :key="n" class="results__pulse"></div>
     </div>
 
-    <div v-else-if="!results.length && status === 'success'" class="results__empty">
+    <div v-else-if="!results.length && (status === 'success' || status === 'gap')" class="results__empty">
       <p>No web results found. Try broadening your search query.</p>
     </div>
 
@@ -31,7 +31,7 @@
           </div>
           
           <h3 class="results__item-title">{{ result.title }}</h3>
-          <p class="results__snippet">{{ cleanSnippet(result.snippet) }}</p>
+          <p v-if="safeSnippet(result.snippet)" class="results__snippet">{{ safeSnippet(result.snippet) }}</p>
         </a>
       </li>
     </ol>
@@ -55,18 +55,31 @@ const getDomain = (url: string) => {
   }
 }
 
-const cleanSnippet = (snippet: string) => {
+const junkPhrases = [
+  'jump to content',
+  'skip to content',
+  'enable javascript',
+  'cookie policy',
+  'privacy policy',
+  'menu',
+  'search',
+  'ie 11 is not supported',
+]
+
+const safeSnippet = (snippet: string) => {
   if (!snippet) return ''
   
-  // Robust cleanup
   let cleaned = snippet
-    .replace(/!\[.*?\]/g, '') // Remove markdown images
-    .replace(/<img.*?>/g, '') // Remove HTML images
-    .replace(/^Skip to content/i, '')
+    .replace(/!\[.*?\]/g, '')
+    .replace(/<img.*?>/g, '')
     .replace(/\[\.\.\.\]/g, '')
-    .replace(/https?:\/\/\S+/g, '') // Remove raw URLs in text
+    .replace(/https?:\/\/\S+/g, '')
     .replace(/\s\s+/g, ' ')
     .trim()
+
+  const lowered = cleaned.toLowerCase()
+  const isJunk = junkPhrases.some((phrase) => lowered.includes(phrase))
+  if (isJunk || cleaned.length < 50) return ''
 
   return cleaned
 }
@@ -96,31 +109,34 @@ const cleanSnippet = (snippet: string) => {
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 1rem;
+  gap: 0.75rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 768px) {
+  .results__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .results__item {
-  border-radius: 12px;
-  padding: 1.25rem;
-  /* Smoked Glass */
-  background: rgba(20, 25, 35, 0.4);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  transition: all 0.2s ease;
-  position: relative;
-  overflow: hidden;
+  padding: 0.85rem 0.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.results__item:last-child {
+  border-bottom: 0;
 }
 
 .results__item:hover {
-  background: rgba(20, 25, 35, 0.6);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.02);
   transform: translateY(-1px);
 }
 
 .results__item--active {
-  background: rgba(6, 182, 212, 0.05);
-  border-color: rgba(6, 182, 212, 0.3);
-  box-shadow: 0 0 20px rgba(6, 182, 212, 0.05);
+  background: rgba(34, 211, 238, 0.05);
+  border-bottom-color: rgba(34, 211, 238, 0.25);
 }
 
 .results__link {
@@ -128,43 +144,49 @@ const cleanSnippet = (snippet: string) => {
   color: inherit;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .results__meta {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  color: rgba(148, 163, 184, 0.6);
-  margin-bottom: 0.25rem;
+  gap: 0.35rem;
+  font-size: 0.65rem;
+  color: #22d3ee;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
+  font-family: 'JetBrains Mono', monospace;
   font-weight: 600;
 }
 
 .results__favicon-fallback {
-  filter: grayscale(1) brightness(0.7);
+  filter: grayscale(1) brightness(0.8);
   opacity: 0.5;
-  font-size: 1rem;
+  font-size: 0.85rem;
 }
 
 .results__domain {
-  font-family: 'Inter', sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .results__item-title {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 600;
-  color: #f8fafc; /* White Title */
+  color: #f8fafc;
   line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .results__snippet {
-  color: #94a3b8; /* Gray text */
-  font-size: 0.9rem;
-  line-height: 1.6;
+  color: #94a3b8;
+  font-size: 0.8rem;
+  line-height: 1.5;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;

@@ -60,6 +60,37 @@ body {
   justify-content: center;
   gap: 1rem;
   transition: min-height 0.4s ease, padding 0.4s ease;
+  position: relative;
+}
+
+.ghost-history {
+  margin-top: 4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+  animation: fadeIn 0.8s ease-out forwards;
+}
+
+.ghost-history__item {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.85rem;
+  cursor: pointer;
+  opacity: 0.3;
+  transition: opacity 0.2s ease, color 0.2s ease;
+}
+
+.ghost-history__item:hover {
+  opacity: 1;
+  color: #22d3ee; /* Cyan on hover */
+}
+
+.ghost-history__icon {
+  font-size: 0.75rem; /* Smaller icon */
+  opacity: 0.7;
 }
 
 .hero--docked {
@@ -68,9 +99,10 @@ body {
 }
 
 .hero__copy {
-  color: rgba(148, 163, 184, 0.9);
+  color: #64748b; /* text-slate-500 */
   font-size: 1rem;
   margin-top: 0.5rem;
+  margin-bottom: 1rem; /* Added 12px more margin */
 }
 
 .hero__models {
@@ -117,7 +149,7 @@ body {
   top: 2rem;
   overflow: hidden;
   padding-left: 2rem;
-  border-left: 1px solid rgba(255, 255, 255, 0.08); /* Separator */
+  border-left: none; /* Removed vertical line */
 }
 
 @media (max-width: 1024px) {

@@ -1,6 +1,7 @@
 export interface SourceLink {
   url: string
   title: string
+  publishedAt?: string
 }
 
 export interface TokenUsage {
@@ -62,7 +63,7 @@ export interface SearchHistoryEntry {
   results: SearchResult[]
 }
 
-export type SearchStatus = 'idle' | 'loading' | 'success' | 'error'
+export type SearchStatus = 'idle' | 'loading' | 'success' | 'error' | 'gap'
 
 export interface ModelConfig {
   primaryModel: string

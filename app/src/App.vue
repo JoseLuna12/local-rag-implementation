@@ -15,6 +15,18 @@
         Search the web privately. All processing happens on your machine.
       </p>
 
+      <!-- Ghost History (Zero State) -->
+      <div v-if="!hasSearched && search.history.length" class="ghost-history">
+        <button
+          v-for="entry in search.history.slice(0, 3)"
+          :key="entry.id"
+          class="ghost-history__item"
+          @click="runHistorySearch(entry.query)"
+        >
+          <span class="ghost-history__icon">↩</span> {{ entry.query.toLowerCase() }}
+        </button>
+      </div>
+
     </header>
 
     <section
@@ -31,6 +43,9 @@
           :pipeline-status="search.pipelineStatus"
           :error-message="search.error"
           @focus-source="focusSource"
+          @retry="runSearch"
+          @rephrase="focusSearchInput"
+          @deep-scan="forceDeepScan"
         />
 
         <hr class="layout__divider" />
@@ -50,10 +65,6 @@
         @delete-entry="search.deleteHistoryEntry"
       />
     </section>
-
-    <p v-if="search.status === 'error'" class="error-banner">
-      {{ search.error }}
-    </p>
   </div>
 </template>
 
@@ -94,6 +105,11 @@ const runSearch = () => {
   searchBarRef.value?.blurInput()
 }
 
+const runHistorySearch = (q: string) => {
+  query.value = q
+  runSearch()
+}
+
 const focusSource = (id: number) => {
   search.setActiveResult(id)
   const element = document.getElementById(`result-${id}`)
@@ -105,5 +121,17 @@ const focusSource = (id: number) => {
 const handleHistorySelect = (entry: SearchHistoryEntry) => {
   query.value = entry.query
   search.recall(entry)
+}
+
+const focusSearchInput = () => {
+  query.value = query.value || search.lastQuery
+  searchBarRef.value?.focusInput()
+}
+
+const forceDeepScan = () => {
+  const activeQuery = query.value || search.lastQuery
+  if (activeQuery) {
+    search.runSearch(activeQuery)
+  }
 }
 </script>

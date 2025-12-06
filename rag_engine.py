@@ -77,18 +77,77 @@ def build_prompt(question: str, context: list[dict]) -> str:
     return format_answer_prompt(question, context_text)
 
 def _clean_optimized_query(candidate: str, fallback: str) -> str:
+    """Normalize a single query candidate."""
     cleaned = candidate.strip()
     if not cleaned:
         return fallback
-    cleaned = cleaned.splitlines()[0].strip().strip(' "“”')
-    prefixes = ("optimized query:", "search query:", "query:", "refined query:")
-    lowered = cleaned.lower()
-    for prefix in prefixes:
-        if lowered.startswith(prefix):
-            cleaned = cleaned[len(prefix):].strip()
-            break
+
+    # Drop leading labels or numbering (e.g., "1.", "- ", "Query:")
+    cleaned = re.sub(r"^(?:[-*•]\s*|\d+\s*[\.\)]\s*|queries?:\s*)", "", cleaned, flags=re.IGNORECASE)
+    cleaned = cleaned.strip().strip(' "“”')
     cleaned = re.sub(r"\s+", " ", cleaned)
     return cleaned or fallback
+
+
+def _extract_queries(raw_text: str, fallback: str) -> list[str]:
+    """Parse optimizer output into up to 3 distinct queries with flexible handling."""
+    queries: list[str] = []
+
+    def _add(candidate: str):
+        cleaned = _clean_optimized_query(candidate, "")
+        if cleaned and cleaned not in queries:
+            queries.append(cleaned)
+
+    raw_lines = [line for line in raw_text.splitlines() if line.strip()]
+
+    # Primary pass: trust newline-separated suggestions but skip obvious preambles
+    for line in raw_lines:
+        normalized = line.strip()
+        lower = normalized.lower()
+
+        if lower in ("###",):
+            continue
+        if lower.startswith(("input:", "question:", "output:")):
+            continue
+        if lower.endswith(":") and any(word in lower for word in ("query", "queries", "search")):
+            continue
+
+        _add(normalized)
+        if len(queries) >= 3:
+            break
+
+    # Fallback: look for quoted phrases if primary pass failed to find enough
+    if len(queries) < 3:
+        for match in re.findall(r'"([^"]+)"', raw_text):
+            _add(match)
+            if len(queries) >= 3:
+                break
+
+    if not queries:
+        return [fallback]
+
+    return queries[:3]
+
+
+def _question_keywords(question: str) -> set[str]:
+    """Get simple keyword set from the user question for relevance checks."""
+    return {
+        token
+        for token in re.findall(r"[A-Za-z0-9]+", question.lower())
+        if len(token) > 2
+    }
+
+
+def _is_relevant_query(query: str, keywords: set[str]) -> bool:
+    """Check if a query overlaps with the user question keywords."""
+    if not keywords:
+        return True
+    query_tokens = {
+        token
+        for token in re.findall(r"[A-Za-z0-9]+", query.lower())
+        if len(token) > 2
+    }
+    return bool(query_tokens & keywords)
 
 def _status_event(
     phase: str,
@@ -105,8 +164,8 @@ def _status_event(
         data["total"] = total
     return {"type": "status", "data": data}
 
-def optimize_search_query(question: str) -> str:
-    """Use the LLM to rewrite the free-form question into a search-ready query."""
+def optimize_search_query(question: str) -> list[str]:
+    """Use the LLM to generate distinct search queries for multi-vector pursuit."""
     prompt = build_query_optimizer_prompt(question)
     try:
         client = ollama.Client(host=OLLAMA_HOST)
@@ -116,15 +175,46 @@ def optimize_search_query(question: str) -> str:
                 {"role": "system", "content": QUERY_OPTIMIZER_SYSTEM},
                 {"role": "user", "content": prompt},
             ],
+            options={
+                "temperature": 0.5,
+                "repeat_penalty": 1.1,
+                "stop": ["Input:", "###"],  # Added '###' as a stop token
+            },
             stream=False,
         )
-        candidate = response.get("message", {}).get("content", "")
-        optimized = _clean_optimized_query(candidate, question)
-        print(f"Optimized search query: '{question}' -> '{optimized}'")
-        return optimized
+        content = response.get("message", {}).get("content", "")
+
+        queries = _extract_queries(content, question)
+
+        # Guardrail: drop queries that don't reference the user topic; backfill with simple variants
+        keywords = _question_keywords(question)
+        filtered = [q for q in queries if _is_relevant_query(q, keywords)]
+
+        if len(filtered) < 3:
+            # Add lightweight question-based variants to ensure coverage without another model call
+            variants = [
+                question,
+                f"latest {question}",
+                f"{question} analysis",
+                f"{question} trends",
+            ]
+            for v in variants:
+                if len(filtered) >= 3:
+                    break
+                v_clean = v.strip()
+                if v_clean and v_clean not in filtered and _is_relevant_query(v_clean, keywords):
+                    filtered.append(v_clean)
+
+        if filtered:
+            queries = filtered[:3]
+        else:
+            queries = [question]
+
+        print(f"Optimized search queries: {queries}")
+        return queries
     except Exception as exc:
         print(f"Query optimization failed, falling back to original query: {exc}")
-        return question
+        return [question]
 
 def summarize_content(query: str, content: str) -> str | None:
     """Use the optimizer model to extract relevant facts from a webpage."""
@@ -147,17 +237,35 @@ def summarize_content(query: str, content: str) -> str | None:
         print(f"Summarization failed: {e}")
         return content[:1500]  # Fallback to truncation
 
+
 def ask_rag_stream(question: str, limit: int = 5, summarize: bool = False):
     """Search, crawl, then ask Ollama with context, yielding results as they come."""
     start_time = time.time()
 
     print(f"Starting streaming question pipeline for: {question} (limit={limit}, summarize={summarize})")
-    yield _status_event("searching", "Optimizing question for search engines")
-    optimized_query = optimize_search_query(question)
-    yield _status_event("searching", "Scanning federated indexes")
-    results = search(optimized_query, limit=limit)
+    yield _status_event("searching", "Generating multi-vector search queries")
+    search_queries = optimize_search_query(question)
+    
+    yield _status_event("searching", f"Scanning federated indexes for {len(search_queries)} vectors")
+    
+    all_results = []
+    seen_urls = set()
+    
+    # Multi-vector search: execute all queries
+    for q in search_queries:
+        results = search(q, limit=limit) # Get 'limit' results per query
+        for r in results:
+            url = r.get("url")
+            if url and url not in seen_urls:
+                seen_urls.add(url)
+                all_results.append(r)
+    
+    # Deduplicated results pool
+    unique_results = all_results
+    total_candidates = len(unique_results)
+    
+    print(f"Total unique candidates found: {total_candidates}")
 
-    total_candidates = len(results)
     context: list[dict] = []
 
     if total_candidates == 0:
@@ -167,57 +275,77 @@ def ask_rag_stream(question: str, limit: int = 5, summarize: bool = False):
             "reading",
             "Collecting evidence",
             progress=0,
-            total=total_candidates,
+            total=limit, # Limit is the target, not total candidates
         )
 
-    for idx, result in enumerate(results):
-        url = result.get("url")
-        if not url:
-            continue
-        print(f"Processing result {idx + 1}/{total_candidates}: {url}")
-        content = crawl(url)
-        
-        final_content = ""
-        if content:
-            if summarize:
-                # Yield a quick status update for summarization
-                yield _status_event(
-                    "summarizing",
-                    f"Summarizing source ({idx + 1}/{total_candidates})",
-                    progress=idx + 1,
-                    total=total_candidates,
-                )
-                summary = summarize_content(question, content)
-                if summary:
-                    final_content = summary
-                    print(f"Summarized {url}: {len(summary)} chars")
-                else:
-                    print(f"Source {url} deemed irrelevant.")
-            else:
-                final_content = content[:1500]
-
-        if final_content:
-            context.append(
-                {
-                    "url": url,
-                    "title": result.get("title"),
-                    "content": final_content,
-                }
+    # Process candidates until we hit the limit
+    for idx, result in enumerate(unique_results):
+        if len(context) >= limit:
+            break
+            
+        url = None
+        try:
+            url = result.get("url")
+            if not url:
+                continue
+            published_at = (
+                result.get("publishedDate")
+                or result.get("published")
+                or result.get("date")
+                or result.get("timestamp")
             )
+            # Show progress against the limit (target)
+            print(f"Processing candidate {idx + 1}/{total_candidates} -> Secured: {len(context)}/{limit}: {url}")
+            content = crawl(url)
+            
+            final_content = ""
+            if content:
+                if summarize:
+                    # Yield a quick status update for summarization
+                    yield _status_event(
+                        "summarizing",
+                        f"Summarizing source ({len(context) + 1}/{limit})",
+                        progress=len(context),
+                        total=limit,
+                    )
+                    print(f"Summarizing content for {url}...")
+                    summary = summarize_content(question, content)
+                    if summary:
+                        final_content = summary
+                        print(f"Summarized {url}: {len(summary)} chars")
+                    else:
+                        print(f"Source {url} deemed irrelevant.")
+                else:
+                    final_content = content[:1500]
+
+            if final_content:
+                context.append(
+                    {
+                        "url": url,
+                        "title": result.get("title"),
+                        "published_at": published_at,
+                        "content": final_content,
+                    }
+                )
+        except Exception as e:
+            print(f"Error processing candidate {url}: {e}")
+            continue
             
         if total_candidates > 0:
             yield _status_event(
                 "reading",
-                f"Collecting evidence ({idx + 1}/{total_candidates})",
-                progress=idx + 1,
-                total=total_candidates,
+                f"Collecting evidence ({len(context)}/{limit})",
+                progress=len(context),
+                total=limit,
             )
 
-    sources = [
-        {"url": c["url"], "title": c["title"]} 
-        for c in context
-        if "url" in c and "title" in c
-    ]
+    sources = []
+    for c in context:
+        if "url" in c and "title" in c:
+            source_entry = {"url": c["url"], "title": c["title"]}
+            if c.get("published_at"):
+                source_entry["publishedAt"] = c["published_at"]
+            sources.append(source_entry)
 
     # Yield sources found
     yield {"type": "sources", "data": sources}

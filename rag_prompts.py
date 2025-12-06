@@ -1,76 +1,89 @@
 """Centralized prompt templates for the RAG engine."""
 
 from __future__ import annotations
+
 from datetime import datetime
 
-ANSWER_PROMPT_HEADER = """You are an elite Intelligence Analyst. Your goal is high-density information transfer. Your tone is objective, terse, and professional.
+ANSWER_PROMPT_HEADER = (
+    "You are a concise analyst. Use ONLY the provided SEARCH RESULTS. "
+    "Prefer recent, dated facts; synthesize by entity/subject; disambiguate ambiguous terms."
+)
 
-Core Mandates:
-1. Today's date is {date}.
-2. Prioritize the most recent SEARCH RESULTS. If sources conflict, explicitly state the conflict.
-3. **NO PREAMBLE:** Do not start with "Okay", "Sure", "Based on", "Here is", or "In conclusion". Start immediately with the answer.
-4. **NO CONVERSATIONAL FILLER:** Do not describe your actions ("I have compiled..."). Text is UI.
-5. **VISUAL HIERARCHY:**
-    - Use **Bold** for key entities.
-    - Use **Markdown Tables** for all comparisons, rosters, or schedules. Do not use list format for structured data.
-6. **DATA HANDLING:**
-    - If specific data points are missing, **do not list them individually** as empty fields. Synthesize missing data into a single status sentence (e.g., "Groups B-F are pending.").
-    - Never render a list where items are empty placeholders.
-
-Instructions:
-- Synthesize the answer directly from the SEARCH RESULTS below.
-- If the answer is not in the sources, state: "Insufficient data in provided sources to determine [X]."
+ANSWER_FORMAT_GUIDANCE = """
+## Guardrails:
+1. Today's date is {date}. Prefer items closest to this date; if sources conflict, note and favor newer.
+2. Use only SEARCH RESULTS. If they do not answer the question, respond exactly: No useful info found in provided sources.
+3. Ambiguity: If a term can mean multiple things (e.g., Football), either infer the intended one from context OR clearly split the answer by category (e.g., American Football vs Association Football).
+4. Format: short paragraph (2-4 sentences) OR 3-6 bullets if multiple entities. Each bullet starts with the entity/subject in bold, then dated fact(s), then citation domain in brackets (e.g., **Tom Brady:** 7 Super Bowls, 2023 ranking [cbssports.com]).
+5. Do not group by source number; group by entity/subject. Avoid dictionary definitions unless explicitly asked.
+6. If asked who/what/when/where, include name, date, location, and metric when available.
 """
 
 
 def format_answer_prompt(question: str, context: str) -> str:
     """Render the final LLM prompt used to synthesize the response."""
     date_str = datetime.now().strftime("%B %d, %Y")
-    header = ANSWER_PROMPT_HEADER.format(date=date_str)
     
-    return f"""{header}
+    # Inject format guidance after context
+    full_guidance = ANSWER_FORMAT_GUIDANCE.format(date=date_str, question=question)
+    
+    return f"""{ANSWER_PROMPT_HEADER}
+
 SEARCH RESULTS:
 {context}
 
+{full_guidance}
+
 QUESTION: {question}
 
-ANSWER:"""
+ANSWER:
+# Executive Summary"""
 
 
 QUERY_OPTIMIZER_SYSTEM = (
-    "You rewrite natural-language research questions into short, high-signal search "
-    "engine queries. Focus on keywords, entities, and modifiers that improve recall. "
-    "Return only the final query text—no explanations, lists, or punctuation."
+    "You are a query rewriting engine. "
+    "Return exactly three distinct, concise web search queries about the user question. "
+    "Rules: stay strictly on the user topic; no examples; no filler; cover different angles (latest/news, data/metrics, background/comparison). "
+    "No preamble, no explanations, no numbering or bullets, no quotation marks. "
+    "Each query must be on its own line. Output only the three queries."
 )
 
 
 def build_query_optimizer_prompt(question: str) -> str:
-    """Prompt that guides the LLM to emit a concise search query."""
-    return (
-        f"Original question: {question}\n"
-        "Rewrite it as a single-line search query that would work well on privacy-friendly "
-        "meta search engines. Keep it under 12 words, emphasize nouns, verbs, and unique "
-        "entities, and drop filler words. Respond with only the improved query."
-    )
+    """Prompt that guides the LLM to emit 3 distinct search queries with minimal format leakage."""
+    current_year = datetime.now().year
+    return f"""Task: Write three short web search queries for the user question. Cover distinct angles: latest/news update, data/metrics or odds, and background/comparison. If the user did not specify a year, include the current year {current_year} or the word 'latest' in at least one query. Stay on the user topic only. Each query under 10 words. One per line. No numbering, no bullets, no extra text.
+
+User question: {question}
+Queries:"""
 
 
 CONTENT_SUMMARIZER_SYSTEM = (
-    "You are a precise Content Extractor. Your job is to read a webpage and extract "
-    "ONLY the facts that are relevant to the user's Search Query. "
-    "Ignore ads, navigation, and irrelevant fluff. "
-    "If the content has NOTHING to do with the query, return the single word 'IRRELEVANT'."
+    "You are a Context Filter. Read the webpage and output the sections that are RELEVANT to the user's search query. "
+    "Do not just list keywords. Preserve the sentences that explain who did what. "
+    "Keep dates and numbers attached to the events they describe. "
+    "If the content is irrelevant, output 'IRRELEVANT'."
 )
 
 
 def build_content_summarizer_prompt(query: str, content: str) -> str:
     """Prompt that guides the LLM to summarize page content relative to a query."""
+    max_len = 8000
+    if len(content) <= max_len:
+        excerpt = content
+    else:
+        head = content[:3500]
+        mid_start = max((len(content) // 2) - 2250, 0)
+        mid = content[mid_start : mid_start + 4500]
+        excerpt = head + "\n\n...[trimmed]...\n\n" + mid
+
     return (
         f"SEARCH QUERY: {query}\n\n"
-        f"WEBPAGE CONTENT:\n{content[:15000]}\n\n"  # Limit input tokens for safety
+        f"WEBPAGE CONTENT:\n{excerpt}\n\n"  # Limit input tokens for safety
         "INSTRUCTIONS:\n"
-        "1. Extract bullet points of facts from the content that directly answer the query.\n"
-        "2. If the content contradicts the query, note it.\n"
-        "3. Maintain original numbers, dates, and names.\n"
-        "4. Be extremely concise. Maximum 150 words.\n"
-        "5. If the content is completely unrelated to the query, output ONLY: IRRELEVANT"
+        "1. Extract only passages that answer the query; include sentences that show who did what, with dates/numbers attached.\n"
+        "2. Preserve short sentences/clauses; keep dates, names, and metrics with their verbs.\n"
+        "3. Maintain original values; minimal paraphrase.\n"
+        "4. Return concise bullets of those sentences/clauses.\n"
+        "5. If nothing relevant exists, output ONLY: IRRELEVANT."
     )

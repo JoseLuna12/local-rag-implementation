@@ -145,14 +145,22 @@ const decrementResults = () => {
 }
 
 .settings__toggle {
-  background: rgba(15, 23, 42, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  width: 3rem;
-  height: 3rem;
-  color: #f1f5f9;
-  font-size: 1.2rem;
+  background: transparent;
+  border: none;
+  width: auto;
+  height: auto;
+  color: #475569; /* text-slate-600 */
+  font-size: 1.5rem; /* Ensure icon size is reasonable */
   cursor: pointer;
+  transition: color 0.2s ease;
+  padding: 0; /* Remove padding */
+  display: flex; /* Ensure centering if icon is smaller than clickable area */
+  align-items: center;
+  justify-content: center;
+}
+
+.settings__toggle:hover {
+  color: #f8fafc; /* text-slate-50 */
 }
 
 .settings__overlay {

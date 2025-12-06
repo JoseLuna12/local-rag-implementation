@@ -1,15 +1,7 @@
 <template>
   <aside class="history">
-    <header class="history__header">
-      <p class="history__title">Investigation Log</p>
-      <button class="history__clear" type="button" @click="$emit('refresh-history')" title="Refresh History">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M23 4v6h-6"></path>
-          <path d="M1 20v-6h6"></path>
-          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-        </svg>
-      </button>
-    </header>
+    <!-- Section Label (The Breath) -->
+    <div class="history__label">RECENT INTELLIGENCE</div>
 
     <div v-if="!history.length" class="history__empty">
       <p>No recent investigations.</p>
@@ -17,6 +9,7 @@
 
     <div v-else class="history__content">
       <div v-for="(group, label) in groupedHistory" :key="label" class="history__group">
+        <!-- Group labels hidden on mobile if we use the main section label, but let's keep them subtle -->
         <h3 class="history__group-label">{{ label }}</h3>
         <ul class="history__list">
           <li
@@ -25,7 +18,10 @@
             class="history__item"
             @click="$emit('select', entry)"
           >
-            <p class="history__question">{{ entry.query }}</p>
+            <span class="history__item-content">
+              <span class="history__icon">🔍</span>
+              <p class="history__question">{{ entry.query }}</p>
+            </span>
             <p class="history__time">{{ formatTime(entry.createdAt) }}</p>
           </li>
         </ul>
@@ -77,7 +73,6 @@ const groupedHistory = computed(() => {
     }
   }
 
-  // Filter out empty groups
   return Object.fromEntries(
     Object.entries(groups).filter(([_, entries]) => entries.length > 0)
   )
@@ -91,64 +86,41 @@ const formatTime = (isoDate: string) => {
 
 <style scoped>
 .history {
-  /* Dock Style - Background removed here as parent handles position/border, 
-     but we can add inner padding/style if needed.
-     Design says "Smoked Glass" for cards, but this is a sidebar/drawer.
-     Let's keep it transparent or subtle as it sits on the layout background. */
   height: 100%;
   display: flex;
   flex-direction: column;
   color: #e2e8f0;
 }
 
-.history__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 1.5rem;
-  padding-right: 1rem;
-}
-
-.history__title {
-  font-weight: 600;
+.history__label {
+  font-size: 10px;
+  color: #475569; /* text-slate-600 */
+  font-weight: 700;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-size: 0.75rem;
-  color: rgba(148, 163, 184, 0.6);
-}
-
-.history__clear {
-  border: none;
-  background: transparent;
-  color: rgba(148, 163, 184, 0.6);
-  cursor: pointer;
-  transition: color 0.2s;
-  padding: 0.25rem;
-}
-
-.history__clear:hover {
-  color: #06B6D4;
+  padding-left: 0.25rem; /* pl-1 */
+  margin-top: 1rem; /* mt-4 */
+  margin-bottom: 0.5rem; /* mb-2 */
 }
 
 .history__content {
   flex: 1;
   overflow-y: auto;
   padding-right: 0.5rem;
-  /* Scrollbar styling */
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.2) transparent;
 }
 
 .history__group {
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
 }
 
 .history__group-label {
-  font-size: 0.7rem;
+  font-size: 0.65rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: rgba(148, 163, 184, 0.4);
-  margin-bottom: 0.75rem;
+  color: rgba(148, 163, 184, 0.3);
+  margin-bottom: 0.5rem;
   padding-left: 0.5rem;
 }
 
@@ -158,41 +130,74 @@ const formatTime = (isoDate: string) => {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
 }
 
 .history__item {
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+  padding: 0.75rem 0; /* py-3 */
   cursor: pointer;
   transition: all 0.2s ease;
-  border: 1px solid transparent;
-  /* Subtle glass for items */
-  background: rgba(255, 255, 255, 0.02);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05); /* Hairline separator */
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.history__item:last-child {
+  border-bottom: none;
 }
 
 .history__item:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.05);
-  transform: translateX(2px);
+  background: transparent;
+}
+
+.history__item-content {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow: hidden; /* Ensure text truncation works */
+}
+
+.history__icon {
+  font-size: 0.75rem;
+  opacity: 0.5;
+  transition: opacity 0.2s ease;
+}
+
+.history__item:hover .history__icon {
+  opacity: 0.8;
 }
 
 .history__question {
-  font-size: 0.9rem;
-  color: #f1f5f9;
-  margin-bottom: 0.25rem;
+  font-size: 0.875rem; /* text-sm */
+  color: #cbd5e1; /* text-slate-300 */
+  margin: 0;
   line-height: 1.4;
-  /* Truncate long queries */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  flex: 1;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis; /* Truncate to 1 line */
+  transition: color 0.2s ease;
+}
+
+.history__item:hover .history__question {
+  color: #f1f5f9; /* text-slate-100 */
 }
 
 .history__time {
-  font-size: 0.75rem;
-  color: rgba(148, 163, 184, 0.5);
+  font-size: 0.625rem; /* text-[10px] */
+  color: #475569; /* text-slate-600 */
   font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap;
+  transition: color 0.2s ease;
+}
+
+.history__item:hover .history__time {
+  color: #64748b; /* text-slate-500 */
 }
 
 .history__empty {

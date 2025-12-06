@@ -122,18 +122,20 @@ export const useSearchStore = defineStore('search', {
         }
 
         if (!this.answer.trim()) {
-          this.answer =
-            "I couldn't find a clear answer in the search results. Try rephrasing your query or inspect the sources below."
+          this.status = 'gap'
+        } else {
+          this.status = 'success'
         }
 
-        this.status = 'success'
         try {
-          const entry = await saveHistoryEntry({
-            query,
-            answer: this.answer,
-            results: this.results,
-          })
-          this.history = this.sortHistory([entry, ...this.history]).slice(0, 20)
+          if (this.status === 'success') {
+            const entry = await saveHistoryEntry({
+              query,
+              answer: this.answer,
+              results: this.results,
+            })
+            this.history = this.sortHistory([entry, ...this.history]).slice(0, 20)
+          }
         } catch (error) {
           console.warn('Unable to persist search history', error)
         }

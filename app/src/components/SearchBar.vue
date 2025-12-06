@@ -1,69 +1,84 @@
 <template>
-  <form
-    class="search-bar"
-    :class="{
-      'search-bar--docked': docked,
-      'search-bar--thinking': busy,
-      'search-bar--active': focused || modelValue
-    }"
-    @submit.prevent="emitSubmit"
-  >
-    <div class="search-bar__glass"></div>
-    
-    <input
-      ref="inputRef"
-      :value="modelValue"
-      type="text"
-      class="search-bar__input"
-      @input="onInput"
-      @focus="setFocus(true)"
-      @blur="setFocus(false)"
-    />
-    
-    <div
-      class="search-bar__placeholder"
+  <div class="search-container">
+    <form
+      class="search-bar"
       :class="{
-        'search-bar__placeholder--float': focused || hasValue,
-        'search-bar__placeholder--hidden': hasValue
+        'search-bar--docked': docked,
+        'search-bar--thinking': busy,
+        'search-bar--active': focused || modelValue
       }"
+      @submit.prevent="emitSubmit"
     >
-      Ask anything...
-    </div>
-
-    <!-- Right Controls: Intelligence Stamp + Send Button -->
-    <div class="search-bar__controls">
-      <span class="intelligence-badge" :title="`Optimizer: ${modelConfig.optimizerModel} | Host: ${modelConfig.ollamaHost}`">
-        {{ modelConfig.primaryModel }}
-      </span>
-
-      <button
-        type="submit"
-        :disabled="busy || !modelValue.trim()"
-        class="search-bar__submit"
-        aria-label="Send"
+      <div class="search-bar__glass"></div>
+      
+      <input
+        ref="inputRef"
+        :value="modelValue"
+        type="text"
+        class="search-bar__input"
+        @input="onInput"
+        @focus="setFocus(true)"
+        @blur="setFocus(false)"
+      />
+      
+      <div
+        class="search-bar__placeholder"
+        :class="{
+          'search-bar__placeholder--float': focused || hasValue,
+          'search-bar__placeholder--hidden': hasValue
+        }"
       >
-        <svg v-if="!busy" class="icon-send" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M12 5l7 7-7 7"></path>
-        </svg>
-        <div v-else class="search-bar__spinner"></div>
+        Enter intelligence directive...
+      </div>
+
+      <!-- Right Controls: Intelligence Stamp + Send Button -->
+      <div class="search-bar__controls">
+        <span class="intelligence-badge" :title="`Optimizer: ${modelConfig.optimizerModel} | Host: ${modelConfig.ollamaHost}`">
+          {{ modelConfig.primaryModel }}
+        </span>
+
+        <button
+          type="submit"
+          :disabled="busy || !modelValue.trim()"
+          class="search-bar__submit"
+          aria-label="Send"
+        >
+          <svg v-if="!busy" class="icon-send" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M12 5l7 7-7 7"></path>
+          </svg>
+          <div v-else class="search-bar__spinner"></div>
+        </button>
+      </div>
+
+      <ul
+        v-if="shouldShowSuggestions"
+        class="search-bar__suggestions"
+        role="listbox"
+      >
+        <li
+          v-for="suggestion in suggestions"
+          :key="suggestion"
+          class="search-bar__suggestion"
+          @mousedown.prevent="applySuggestion(suggestion)"
+        >
+          {{ suggestion }}
+        </li>
+      </ul>
+    </form>
+
+    <!-- Ignition Pills -->
+    <div v-if="!docked" class="ignition-pills">
+      <button type="button" class="ignition-pill" @click="applySuggestion('Market Trends')">
+        <span class="pill-icon">📈</span> Market Trends
+      </button>
+      <button type="button" class="ignition-pill" @click="applySuggestion('Code Audit')">
+        <span class="pill-icon">💻</span> Code Audit
+      </button>
+      <button type="button" class="ignition-pill" @click="applySuggestion('Global News')">
+        <span class="pill-icon">🌍</span> Global News
       </button>
     </div>
-
-    <ul
-      v-if="shouldShowSuggestions"
-      class="search-bar__suggestions"
-      role="listbox"
-    >
-      <li
-        v-for="suggestion in suggestions"
-        :key="suggestion"
-        class="search-bar__suggestion"
-        @mousedown.prevent="applySuggestion(suggestion)"
-      >
-        {{ suggestion }}
-      </li>
-    </ul>
-  </form>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -122,6 +137,10 @@ const blurInput = () => {
   inputRef.value?.blur()
 }
 
+const focusInput = () => {
+  inputRef.value?.focus()
+}
+
 onMounted(() => {
   if (inputRef.value) {
     inputRef.value.focus()
@@ -129,11 +148,19 @@ onMounted(() => {
 })
 
 defineExpose({
-  blurInput
+  blurInput,
+  focusInput
 })
 </script>
 
 <style scoped>
+.search-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
 .search-bar {
   position: relative;
   width: min(640px, 90vw);
@@ -153,10 +180,10 @@ defineExpose({
   margin: 0 auto;
 }
 
-/* Glow Effect on Active/Typing */
+/* Glow Effect on Active/Typing - Beefed Up */
 .search-bar--active {
-  border-color: rgba(6, 182, 212, 0.3); /* Cyan glow */
-  box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.1), 0 10px 30px rgba(0,0,0,0.2);
+  border-color: rgba(6, 182, 212, 0.5); /* Stronger Cyan border */
+  box-shadow: 0 0 30px -5px rgba(34, 211, 238, 0.15), inset 0 0 20px -10px rgba(34, 211, 238, 0.1);
 }
 
 /* Thinking State Pulse */
@@ -177,6 +204,7 @@ defineExpose({
   font-size: 1.1rem;
   background: transparent;
   color: #e2e8f0; /* slate-200 */
+  caret-color: #22d3ee; /* Cyan cursor */
   padding: 0.75rem 1rem;
   padding-right: 140px; /* Space for right controls */
   z-index: 2;
@@ -309,5 +337,53 @@ defineExpose({
 .search-bar__suggestion:hover {
   background: rgba(255, 255, 255, 0.05);
   color: #06B6D4;
+}
+
+/* Ignition Pills */
+.ignition-pills {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  animation: fadeIn 0.5s ease-out forwards;
+  width: 100%;
+  overflow-x: auto; /* Enable horizontal scroll */
+  padding-bottom: 0.5rem; /* Space for scrollbar if visible, or touch area */
+  -webkit-overflow-scrolling: touch; /* Smooth scroll on iOS */
+  scrollbar-width: none; /* Firefox */
+}
+
+.ignition-pills::-webkit-scrollbar {
+  display: none; /* Chrome/Safari */
+}
+
+.ignition-pill {
+  flex: 0 0 auto; /* Prevent shrinking */
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 9999px;
+  padding: 0.4rem 1rem;
+  font-size: 0.75rem;
+  color: #94a3b8; /* slate-400 */
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ignition-pill:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  transform: translateY(-1px);
+}
+
+.pill-icon {
+  opacity: 0.7;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 </style>
