@@ -10,7 +10,7 @@ import type {
 
 const API_BASE =
   (import.meta.env.VITE_RAG_API_BASE_URL as string | undefined) ||
-  'http://localhost:8000'
+  '/api'
 const STREAM_ENDPOINT =
   (import.meta.env.VITE_RAG_STREAM_ENDPOINT as string | undefined) ||
   '/ask_stream'
@@ -189,18 +189,21 @@ export const fetchModelConfig = async (): Promise<ModelConfig> => {
     const payload = await apiClient.get<{
       primary_model?: string
       optimizer_model?: string
+      summarizer_model?: string
       ollama_host?: string
     }>(url)
 
     return {
       primaryModel: payload.primary_model ?? 'unknown',
       optimizerModel: payload.optimizer_model ?? 'unknown',
+      summarizerModel: payload.summarizer_model ?? 'unknown',
       ollamaHost: payload.ollama_host ?? 'unknown',
     }
   } catch {
     return {
       primaryModel: 'unknown',
       optimizerModel: 'unknown',
+      summarizerModel: 'unknown',
       ollamaHost: 'unknown',
     }
   }

@@ -93,16 +93,17 @@
          </div>
        </div>
 
-       <div v-else-if="isShortAnswer" class="stat-card">
-         <div class="stat-card-text markdown-body" v-html="shortAnswerRendered"></div>
-       </div>
+<div v-else-if="isShortAnswer" class="stat-card">
+  <div class="stat-card-text markdown-body" v-html="shortAnswerRendered" @click="handleCitationClick"></div>
+</div>
 
-       <div
-         v-else
-         class="answer-card-text markdown-body"
-         :class="{ 'streaming': isStreaming }"
-         v-html="renderedAnswer"
-       ></div>
+<div
+  v-else
+  class="answer-card-text markdown-body"
+  :class="{ 'streaming': isStreaming }"
+  v-html="renderedAnswer"
+  @click="handleCitationClick"
+></div>
     </div>
 
     <!-- 4. The Footer (Ghost Telemetry) -->
@@ -153,7 +154,7 @@ defineEmits<{
   'deep-scan': []
 }>()
 
-const renderedAnswer = computed(() => renderMarkdown(props.answer))
+const renderedAnswer = computed(() => renderMarkdown(props.answer, props.sources))
 
 const isShortAnswer = computed(() => props.answer.length > 0 && props.answer.length < 150);
 
@@ -162,7 +163,19 @@ const shortAnswerText = computed(() => {
   return props.answer.trim().replace(/^(\*|-|•)\s+/, '')
 })
 
-const shortAnswerRendered = computed(() => renderMarkdown(shortAnswerText.value))
+const shortAnswerRendered = computed(() => renderMarkdown(shortAnswerText.value, props.sources))
+
+const handleCitationClick = (event: MouseEvent) => {
+  const target = event.target as HTMLElement | null
+  if (!target) return
+  const jewel = target.closest('.citation-jewel') as HTMLElement | null
+  if (!jewel) return
+  const indexAttr = jewel.getAttribute('data-source-index')
+  if (!indexAttr) return
+  const parsed = Number.parseInt(indexAttr, 10)
+  if (!Number.isFinite(parsed)) return
+  emit('focus-source', parsed)
+}
 
 // --- Computed Logic for Status ---
 
@@ -704,16 +717,27 @@ const tokenCount = computed(() => {
   justify-content: center;
   background: rgba(34, 211, 238, 0.12);
   color: #22d3ee;
-  padding: 0.05rem 0.3rem;
+  padding: 0.1em 0.35em;
   border-radius: 9999px;
-  font-size: 0.65rem;
+  font-size: 0.65em;
+  line-height: 1;
   vertical-align: super;
   position: relative;
-  top: -0.15rem;
+  top: -0.1em;
   text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 :deep(.citation-jewel:hover) {
   background: rgba(34, 211, 238, 0.2);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25);
+}
+:deep(.citation-jewel + .citation-jewel) {
+  margin-left: 0.25em;
+}
+:deep(.citation-jewel.unverified) {
+  background: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
 }
 
 /* Tables: tighten alignment and add zebra rows */

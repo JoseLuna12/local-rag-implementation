@@ -1,4 +1,5 @@
 import json
+import os
 from fastapi import FastAPI, Query, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +12,7 @@ from rag_engine import (
     OLLAMA_OPTIMIZER_MODEL,
     OLLAMA_HOST,
 )
+from storage import QueryRun, QueryRunCreate, get_store
 
 app = FastAPI(title="Homelab AI RAG API")
 
@@ -21,6 +23,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+store = get_store()
 
 class Source(BaseModel):
     url: str
@@ -101,5 +105,32 @@ async def get_models():
     return {
         "primary_model": OLLAMA_MODEL,
         "optimizer_model": OLLAMA_OPTIMIZER_MODEL,
+        "summarizer_model": os.getenv("OLLAMA_SUMMARIZER_MODEL", "gemma3:1b"),
         "ollama_host": OLLAMA_HOST,
     }
+
+
+@app.get("/history", response_model=list[QueryRun])
+async def list_history(limit: int = Query(20, ge=1, le=100)):
+    return store.list_query_runs(limit)
+
+
+@app.get("/history/{run_id}", response_model=QueryRun)
+async def fetch_history(run_id: int):
+    record = store.get_query_run(run_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="History entry not found.")
+    return record
+
+
+@app.post("/history", response_model=QueryRun, status_code=201)
+async def create_history(payload: QueryRunCreate):
+    return store.save_query_run(payload)
+
+
+@app.delete("/history/{run_id}", status_code=204)
+async def delete_history(run_id: int):
+    removed = store.delete_query_run(run_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="History entry not found.")
+    return Response(status_code=204)

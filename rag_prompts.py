@@ -27,7 +27,8 @@ def format_answer_prompt(question: str, context: str) -> str:
     # Inject format guidance after context
     full_guidance = ANSWER_FORMAT_GUIDANCE.format(date=date_str, question=question)
     
-    return f"""{ANSWER_PROMPT_HEADER}
+    return f"""Today's date is {date_str}.
+{ANSWER_PROMPT_HEADER}
 
 SEARCH RESULTS:
 {context}
@@ -51,18 +52,22 @@ QUERY_OPTIMIZER_SYSTEM = (
 
 def build_query_optimizer_prompt(question: str) -> str:
     """Prompt that guides the LLM to emit 3 distinct search queries with minimal format leakage."""
-    current_year = datetime.now().year
-    return f"""Task: Write three short web search queries for the user question. Cover distinct angles: latest/news update, data/metrics or odds, and background/comparison. If the user did not specify a year, include the current year {current_year} or the word 'latest' in at least one query. Stay on the user topic only. Each query under 10 words. One per line. No numbering, no bullets, no extra text.
+    now = datetime.now()
+    current_year = now.year
+    current_month = now.strftime("%B")
+    today = now.strftime("%B %d, %Y")
+    return f"""Today's date is {today}.
+Task: Write three short web search queries for the user question. Cover distinct angles: latest/news update, data/metrics or odds, and background/comparison. Use date anchors only when helpful: if the question is time-sensitive and lacks a date, add a recency hint such as 'latest', '{current_month} {current_year}', or the current year {current_year} in at least one query. For timeless topics, do NOT add dates. Stay on the user topic only. Each query under 10 words. One per line. No numbering, no bullets, no extra text.
 
 User question: {question}
 Queries:"""
 
 
 CONTENT_SUMMARIZER_SYSTEM = (
-    "You are a Context Filter. Read the webpage and output the sections that are RELEVANT to the user's search query. "
-    "Do not just list keywords. Preserve the sentences that explain who did what. "
-    "Keep dates and numbers attached to the events they describe. "
-    "If the content is irrelevant, output 'IRRELEVANT'."
+    "You are an Evidence Extractor. Read the webpage and keep the sentences/clauses most relevant to the user's search query. "
+    "Preserve full sentences that explain who did what, keeping dates/numbers with their events. "
+    "Be permissive: if some parts seem relevant, keep them. For news/index pages, keep the latest headlines/lede sentences even if generic. "
+    "Only return 'IRRELEVANT' when the page is clearly unrelated or empty."
 )
 
 
@@ -81,9 +86,9 @@ def build_content_summarizer_prompt(query: str, content: str) -> str:
         f"SEARCH QUERY: {query}\n\n"
         f"WEBPAGE CONTENT:\n{excerpt}\n\n"  # Limit input tokens for safety
         "INSTRUCTIONS:\n"
-        "1. Extract only passages that answer the query; include sentences that show who did what, with dates/numbers attached.\n"
-        "2. Preserve short sentences/clauses; keep dates, names, and metrics with their verbs.\n"
-        "3. Maintain original values; minimal paraphrase.\n"
-        "4. Return concise bullets of those sentences/clauses.\n"
+        "1. List the 3-6 most relevant sentences/clauses to the query; keep dates/names/metrics with their verbs.\n"
+        "2. Maintain original facts; light paraphrase is OK but keep meaning.\n"
+        "3. If relevance is uncertain, include the most likely related sentences instead of discarding.\n"
+        "4. If this is a news feed/index, return the freshest headlines or ledes (with outlet/date if present).\n"
         "5. If nothing relevant exists, output ONLY: IRRELEVANT."
     )

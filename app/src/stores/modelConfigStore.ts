@@ -18,6 +18,11 @@ export const useModelConfigStore = defineStore('modelConfig', () => {
     if (error.value || !config.value) return 'OFFLINE'
     return config.value.optimizerModel
   })
+  const summarizerModel = computed(() => {
+    if (loading.value) return 'DETECTING...'
+    if (error.value || !config.value) return 'OFFLINE'
+    return config.value.summarizerModel
+  })
 
   const ollamaHost = computed(() => {
     if (loading.value) return 'DETECTING...'
@@ -55,6 +60,7 @@ export const useModelConfigStore = defineStore('modelConfig', () => {
     error,
     primaryModel,
     optimizerModel,
+    summarizerModel,
     ollamaHost,
     loadConfig, // Expose for potential refresh
   }

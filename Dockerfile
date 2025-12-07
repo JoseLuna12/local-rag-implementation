@@ -13,6 +13,7 @@ RUN uv sync --frozen --no-dev
 
 # Copy application code
 COPY rag_engine.py rag_prompts.py app.py ./
+COPY storage ./storage
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1
@@ -64,7 +65,6 @@ WORKDIR /app
 COPY --from=install /temp/prod/node_modules node_modules
 COPY --from=prerelease /usr/src/app/dist ./dist
 COPY --from=prerelease /usr/src/app/server.ts .
-COPY --from=prerelease /usr/src/app/server ./server
 COPY --from=prerelease /usr/src/app/package.json .
 
 ENV NODE_ENV=production

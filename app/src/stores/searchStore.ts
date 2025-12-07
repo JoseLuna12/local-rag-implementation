@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import { fetchSourceSnippets, askQuestion, streamQuestion } from '@/services/ragClient'
 import {
   fetchHistoryEntries,
-  saveHistoryEntry,
   deleteHistoryEntry as deleteHistoryEntryRequest,
 } from '@/services/historyApi'
 import { useConfigStore } from './configStore'
@@ -129,12 +128,7 @@ export const useSearchStore = defineStore('search', {
 
         try {
           if (this.status === 'success') {
-            const entry = await saveHistoryEntry({
-              query,
-              answer: this.answer,
-              results: this.results,
-            })
-            this.history = this.sortHistory([entry, ...this.history]).slice(0, 20)
+            await this.refreshHistory()
           }
         } catch (error) {
           console.warn('Unable to persist search history', error)
@@ -192,11 +186,17 @@ export const useSearchStore = defineStore('search', {
       this.activeResultId = id
     },
     async recall(entry: SearchHistoryEntry) {
-      this.answer = entry.answer
-      this.results = entry.results
-      this.sources = entry.results.map(({ url, title }) => ({
+      this.answer = entry.finalResponse
+      this.results = entry.pages.map((page, idx) => ({
+        id: idx + 1,
+        title: page.title || `Result ${idx + 1}`,
+        url: page.url,
+        snippet: page.summary || '',
+      }))
+      this.sources = entry.pages.map(({ url, title, publishedAt }) => ({
         url,
-        title,
+        title: title || url,
+        publishedAt,
       }))
       this.status = 'success'
       this.error = null

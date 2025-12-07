@@ -82,7 +82,7 @@ env variables to have endpoints to use.
 loading, success, error states.
 
 ## Stack
-Bun, Vue, sqlite, 
+Bun, Vue, backend SQL store (Postgres by default)
 
 ## Dont's
 

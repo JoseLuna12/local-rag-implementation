@@ -1,6 +1,7 @@
 import os
 import re
 import time
+from datetime import datetime
 
 import ollama
 import requests
@@ -12,13 +13,15 @@ from rag_prompts import (
     build_content_summarizer_prompt,
     format_answer_prompt,
 )
+from storage import PageRecord, QueryRunCreate, log_query_run
 
 # Configuration with env var overrides
 SEARXNG_URL = os.getenv("SEARXNG_URL", "http://localhost:8080/search")
 CRAWL4AI_URL = os.getenv("CRAWL4AI_URL", "http://localhost:11235/crawl")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "ministral-3:8b")
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-OLLAMA_OPTIMIZER_MODEL = os.getenv("OLLAMA_OPTIMIZER_MODEL", "gemma3:1b")
+OLLAMA_OPTIMIZER_MODEL = os.getenv("OLLAMA_OPTIMIZER_MODEL", "gemma3:270m")
+OLLAMA_SUMMARIZER_MODEL = os.getenv("OLLAMA_SUMMARIZER_MODEL", "gemma3:1b")
 
 
 def search(query: str, limit: int = 5) -> list[dict]:
@@ -222,7 +225,7 @@ def summarize_content(query: str, content: str) -> str | None:
     try:
         client = ollama.Client(host=OLLAMA_HOST)
         response = client.chat(
-            model=OLLAMA_OPTIMIZER_MODEL,
+            model=OLLAMA_SUMMARIZER_MODEL,
             messages=[
                 {"role": "system", "content": CONTENT_SUMMARIZER_SYSTEM},
                 {"role": "user", "content": prompt},
@@ -230,9 +233,10 @@ def summarize_content(query: str, content: str) -> str | None:
             stream=False,
         )
         summary = response.get("message", {}).get("content", "").strip()
-        if summary == "IRRELEVANT":
-            return None
-        return summary
+        if summary and summary != "IRRELEVANT":
+            return summary
+        # Fallback: keep a trimmed excerpt so we don't discard potentially useful pages
+        return content[:1200]
     except Exception as e:
         print(f"Summarization failed: {e}")
         return content[:1500]  # Fallback to truncation
@@ -241,6 +245,8 @@ def summarize_content(query: str, content: str) -> str | None:
 def ask_rag_stream(question: str, limit: int = 5, summarize: bool = False):
     """Search, crawl, then ask Ollama with context, yielding results as they come."""
     start_time = time.time()
+    page_records: list[PageRecord] = []
+    answer_buffer = ""
 
     print(f"Starting streaming question pipeline for: {question} (limit={limit}, summarize={summarize})")
     yield _status_event("searching", "Generating multi-vector search queries")
@@ -284,6 +290,7 @@ def ask_rag_stream(question: str, limit: int = 5, summarize: bool = False):
             break
             
         url = None
+        page_record: PageRecord | None = None
         try:
             url = result.get("url")
             if not url:
@@ -293,6 +300,13 @@ def ask_rag_stream(question: str, limit: int = 5, summarize: bool = False):
                 or result.get("published")
                 or result.get("date")
                 or result.get("timestamp")
+            )
+            page_record = PageRecord(
+                url=url,
+                title=result.get("title"),
+                published_at=published_at,
+                summary=None,
+                accepted=False,
             )
             # Show progress against the limit (target)
             print(f"Processing candidate {idx + 1}/{total_candidates} -> Secured: {len(context)}/{limit}: {url}")
@@ -319,6 +333,8 @@ def ask_rag_stream(question: str, limit: int = 5, summarize: bool = False):
                     final_content = content[:1500]
 
             if final_content:
+                page_record.summary = final_content
+                page_record.accepted = True
                 context.append(
                     {
                         "url": url,
@@ -330,6 +346,9 @@ def ask_rag_stream(question: str, limit: int = 5, summarize: bool = False):
         except Exception as e:
             print(f"Error processing candidate {url}: {e}")
             continue
+        finally:
+            if page_record:
+                page_records.append(page_record)
             
         if total_candidates > 0:
             yield _status_event(
@@ -350,16 +369,27 @@ def ask_rag_stream(question: str, limit: int = 5, summarize: bool = False):
     # Yield sources found
     yield {"type": "sources", "data": sources}
 
+    def persist_run():
+        log_query_run(
+            QueryRunCreate(
+                query=question,
+                query_helpers=search_queries,
+                pages=page_records,
+                final_response=answer_buffer.strip(),
+                summarize=summarize,
+                created_at=datetime.utcnow(),
+            )
+        )
+
     if not context:
         print("No context found from search/crawl.")
         yield _status_event(
             "generating", "No evidence collected; responding with guidance"
         )
-        yield {
-            "type": "chunk",
-            "data": "I couldn't find any relevant information to answer your question.",
-        }
+        answer_buffer = "I couldn't find any relevant information to answer your question."
+        yield {"type": "chunk", "data": answer_buffer}
         yield {"type": "usage", "data": {"generation_time": time.time() - start_time}}
+        persist_run()
         return
 
     prompt = build_prompt(question, context)
@@ -390,11 +420,15 @@ def ask_rag_stream(question: str, limit: int = 5, summarize: bool = False):
             else:
                 content = chunk.get("message", {}).get("content", "")
                 if content:
+                    answer_buffer += content
                     yield {"type": "chunk", "data": content}
         print("Streaming response completed.")
+        persist_run()
     except Exception as e:
         print(f"LLM generation failed: {e}")
+        answer_buffer += f"\n\nError generating response: {str(e)}"
         yield {"type": "chunk", "data": f"\n\nError generating response: {str(e)}"}
+        persist_run()
 
 def ask_rag(question: str, limit: int = 5, summarize: bool = False) -> dict:
     """Search, crawl, then ask Ollama with context (blocking)."""

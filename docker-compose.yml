@@ -31,12 +31,15 @@ services:
       - OLLAMA_HOST=http://host.docker.internal:11434
       - OLLAMA_MODEL=gemma3:4b
       - OLLAMA_OPTIMIZER_MODEL=gemma3:270m
+      - OLLAMA_SUMMARIZER_MODEL=gemma3:1b
       - API_PORT=${API_PORT:-8000} # Internal port, defaults to 8000
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://raguser:ragpass@rag-db:5432/ragdb}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       - searxng
       - crawl4ai
+      - rag-db
     restart: unless-stopped
 
   searxng:
@@ -54,3 +57,19 @@ services:
     ports:
       - "11235:11235"
     restart: unless-stopped
+
+  rag-db:
+    image: postgres:16-alpine
+    container_name: rag-db
+    environment:
+      - POSTGRES_USER=raguser
+      - POSTGRES_PASSWORD=ragpass
+      - POSTGRES_DB=ragdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - rag-db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  rag-db-data:

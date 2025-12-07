@@ -55,12 +55,22 @@ export interface SearchResult {
   snippet: string
 }
 
+export interface HistoryPage {
+  url: string
+  title?: string
+  publishedAt?: string
+  summary?: string
+  accepted: boolean
+}
+
 export interface SearchHistoryEntry {
   id: number
   query: string
-  answer: string
+  queryHelpers: string[]
+  pages: HistoryPage[]
+  finalResponse: string
+  summarize?: boolean
   createdAt: string
-  results: SearchResult[]
 }
 
 export type SearchStatus = 'idle' | 'loading' | 'success' | 'error' | 'gap'
@@ -68,5 +78,6 @@ export type SearchStatus = 'idle' | 'loading' | 'success' | 'error' | 'gap'
 export interface ModelConfig {
   primaryModel: string
   optimizerModel: string
+  summarizerModel: string
   ollamaHost: string
 }

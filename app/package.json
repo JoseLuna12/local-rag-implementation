@@ -1,5 +1,5 @@
 {
-  "name": "app",
+  "name": "aquila-intel-console",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -7,8 +7,7 @@
     "dev": "vite",
     "build": "vue-tsc && vite build",
     "preview": "vite preview",
-    "start": "bun server.ts",
-    "api": "bun --watch server.ts"
+    "start": "bun server.ts"
   },
   "dependencies": {
     "@elysiajs/static": "^1.4.7",

@@ -7,6 +7,8 @@ dependencies = [
     "ollama>=0.4.0",
     "fastapi>=0.123.9",
     "uvicorn>=0.38.0",
+    "SQLAlchemy>=2.0.0",
+    "psycopg2-binary>=2.9.0",
 ]
 
 [dependency-groups]

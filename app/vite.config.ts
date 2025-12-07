@@ -12,9 +12,10 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/history': {
-        target: 'http://localhost:4173',
+      '/api': {
+        target: 'http://localhost:8000',
         changeOrigin: true,
+        secure: false,
       },
     },
   },

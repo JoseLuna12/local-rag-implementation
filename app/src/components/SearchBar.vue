@@ -33,7 +33,10 @@
 
       <!-- Right Controls: Intelligence Stamp + Send Button -->
       <div class="search-bar__controls">
-        <span class="intelligence-badge" :title="`Optimizer: ${modelConfig.optimizerModel} | Host: ${modelConfig.ollamaHost}`">
+        <span
+          class="intelligence-badge"
+          :title="`Optimizer: ${modelConfig.optimizerModel} | Summarizer: ${modelConfig.summarizerModel} | Host: ${modelConfig.ollamaHost}`"
+        >
           {{ modelConfig.primaryModel }}
         </span>
 
